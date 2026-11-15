@@ -1,9 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { ImagePlus, Trash2, Upload, Bell } from 'lucide-react';
+import { ImagePlus, Trash2, Upload, Bell, ChevronDown } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 interface ReferencePhoto {
@@ -20,6 +19,57 @@ const GENDERS: { key: Gender; label: string; icon: string }[] = [
   { key: 'masculino', label: 'Hombres', icon: '👨' },
   { key: 'femenino',  label: 'Mujeres',  icon: '👩' },
 ];
+
+function Accordion({
+  title,
+  description,
+  icon,
+  badge,
+  defaultOpen = false,
+  children,
+}: {
+  title: string;
+  description: string;
+  icon: React.ReactNode;
+  badge?: string;
+  defaultOpen?: boolean;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div className="rounded-lg border bg-card shadow-sm overflow-hidden">
+      <button
+        type="button"
+        onClick={() => setOpen(o => !o)}
+        className="w-full flex items-center justify-between gap-4 px-5 py-4 text-left hover:bg-muted/40 transition-colors"
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="text-muted-foreground shrink-0">{icon}</span>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <p className="text-sm font-semibold">{title}</p>
+              {badge && (
+                <span className="text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded-full">{badge}</span>
+              )}
+            </div>
+            {!open && (
+              <p className="text-xs text-muted-foreground truncate mt-0.5">{description}</p>
+            )}
+          </div>
+        </div>
+        <ChevronDown
+          className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
+        />
+      </button>
+      {open && (
+        <div className="border-t px-5 py-5">
+          <p className="text-sm text-muted-foreground mb-5">{description}</p>
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function ConfiguracionPage() {
   const [photos, setPhotos] = useState<ReferencePhoto[]>([]);
@@ -130,7 +180,7 @@ export default function ConfiguracionPage() {
     }
   }
 
-  async function handleDelete(id: string, storagePath: string) {
+  async function handleDelete(id: string) {
     if (!confirm('¿Eliminar esta foto de referencia?')) return;
     try {
       const res = await fetch(`/api/gym/reference-photos/${id}`, { method: 'DELETE' });
@@ -142,29 +192,27 @@ export default function ConfiguracionPage() {
     }
   }
 
+  const totalPhotos = photos.length;
+
   return (
-    <div className="p-6 max-w-3xl mx-auto space-y-6">
+    <div className="p-6 max-w-3xl mx-auto space-y-4">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Configuración</h1>
         <p className="text-muted-foreground text-sm mt-1">Personaliza la experiencia de tus clientes</p>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <ImagePlus className="h-5 w-5" />
-            Fotos de referencia para medidas
-          </CardTitle>
-          <CardDescription>
-            Sube fotos que muestren <strong>cómo deben tomarse las fotos corporales</strong> tus clientes.
-            Se muestran en su app según su género. Máx. 10 MB por foto.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          {loading ? (
-            <p className="text-sm text-muted-foreground">Cargando…</p>
-          ) : (
-            GENDERS.map(({ key, label, icon }) => {
+      {/* Fotos de referencia */}
+      <Accordion
+        title="Fotos de referencia para medidas"
+        description="Sube fotos que muestren cómo deben tomarse las fotos corporales tus clientes. Se muestran en su app según su género. Máx. 10 MB por foto."
+        icon={<ImagePlus className="h-5 w-5" />}
+        badge={totalPhotos > 0 ? `${totalPhotos} foto${totalPhotos !== 1 ? 's' : ''}` : undefined}
+      >
+        {loading ? (
+          <p className="text-sm text-muted-foreground">Cargando…</p>
+        ) : (
+          <div className="space-y-6">
+            {GENDERS.map(({ key, label, icon }) => {
               const genderPhotos = photos.filter(p => p.gender === key);
               return (
                 <div key={key}>
@@ -173,11 +221,7 @@ export default function ConfiguracionPage() {
                       <span>{icon}</span> {label}
                       <span className="text-xs font-normal text-muted-foreground">({genderPhotos.length} foto{genderPhotos.length !== 1 ? 's' : ''})</span>
                     </p>
-                    <Button
-                      size="sm" variant="outline"
-                      onClick={() => triggerUpload(key)}
-                      disabled={uploading === key}
-                    >
+                    <Button size="sm" variant="outline" onClick={() => triggerUpload(key)} disabled={uploading === key}>
                       {uploading === key ? (
                         <><span className="animate-spin mr-1">⏳</span>Subiendo…</>
                       ) : (
@@ -199,18 +243,14 @@ export default function ConfiguracionPage() {
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                       {genderPhotos.map(photo => (
                         <div key={photo.id} className="relative group rounded-lg overflow-hidden border bg-muted aspect-[3/4]">
-                          <img
-                            src={photo.photo_url}
-                            alt={photo.caption ?? 'Referencia'}
-                            className="w-full h-full object-cover"
-                          />
+                          <img src={photo.photo_url} alt={photo.caption ?? 'Referencia'} className="w-full h-full object-cover" />
                           {photo.caption && (
                             <div className="absolute bottom-0 inset-x-0 bg-black/60 px-2 py-1">
                               <p className="text-white text-xs truncate">{photo.caption}</p>
                             </div>
                           )}
                           <button
-                            onClick={() => handleDelete(photo.id, '')}
+                            onClick={() => handleDelete(photo.id)}
                             className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity bg-black/60 hover:bg-red-600 text-white rounded-full p-1"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
@@ -228,73 +268,58 @@ export default function ConfiguracionPage() {
                   )}
                 </div>
               );
-            })
-          )}
-        </CardContent>
-      </Card>
+            })}
+          </div>
+        )}
+      </Accordion>
 
       {/* Alertas */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Bell className="h-5 w-5" />
-            Alertas de inactividad
-          </CardTitle>
-          <CardDescription>
-            Recibirás un email cuando un cliente lleve más de los días configurados sin enviar medidas.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="flex items-end gap-3">
-            <div className="flex-1">
-              <label className="block text-sm font-medium mb-1.5">
-                Días sin medidas para alertar
-              </label>
-              <div className="flex items-center gap-3">
-                <input
-                  type="number"
-                  min={1}
-                  max={365}
-                  value={inactivityDraft}
-                  onChange={e => setInactivityDraft(e.target.value)}
-                  className="w-24 rounded-md border px-3 py-2 text-sm bg-background focus:outline-none focus:ring-1 focus:ring-primary"
-                />
-                <span className="text-sm text-muted-foreground">días</span>
-                <div className="flex gap-2 ml-1">
-                  {[7, 14, 30].map(d => (
-                    <button
-                      key={d}
-                      type="button"
-                      onClick={() => setInactivityDraft(String(d))}
-                      className={`text-xs px-2.5 py-1 rounded-full border transition-colors ${
-                        inactivityDraft === String(d)
-                          ? 'border-primary bg-primary/10 text-primary font-medium'
-                          : 'border-muted text-muted-foreground hover:border-primary/50'
-                      }`}
-                    >
-                      {d === 7 ? '1 sem' : d === 14 ? '2 sem' : '1 mes'}
-                    </button>
-                  ))}
-                </div>
+      <Accordion
+        title="Alertas de inactividad"
+        description="Recibirás un email cuando un cliente lleve más de los días configurados sin enviar medidas."
+        icon={<Bell className="h-5 w-5" />}
+        badge={`${inactivityDays} días`}
+      >
+        <div className="flex items-end gap-3">
+          <div className="flex-1">
+            <label className="block text-sm font-medium mb-1.5">Días sin medidas para alertar</label>
+            <div className="flex items-center gap-3 flex-wrap">
+              <input
+                type="number"
+                min={1}
+                max={365}
+                value={inactivityDraft}
+                onChange={e => setInactivityDraft(e.target.value)}
+                className="w-24 rounded-md border px-3 py-2 text-sm bg-background focus:outline-none focus:ring-1 focus:ring-primary"
+              />
+              <span className="text-sm text-muted-foreground">días</span>
+              <div className="flex gap-2">
+                {[7, 14, 30].map(d => (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => setInactivityDraft(String(d))}
+                    className={`text-xs px-2.5 py-1 rounded-full border transition-colors ${
+                      inactivityDraft === String(d)
+                        ? 'border-primary bg-primary/10 text-primary font-medium'
+                        : 'border-muted text-muted-foreground hover:border-primary/50'
+                    }`}
+                  >
+                    {d === 7 ? '1 sem' : d === 14 ? '2 sem' : '1 mes'}
+                  </button>
+                ))}
               </div>
-              {inactivityDays !== parseInt(inactivityDraft || '0') && (
-                <p className="text-xs text-muted-foreground mt-1.5">
-                  Valor actual: {inactivityDays} días
-                </p>
-              )}
             </div>
-            <Button
-              size="sm"
-              onClick={handleSaveAlert}
-              disabled={savingAlert || inactivityDraft === String(inactivityDays)}
-            >
-              {savingAlert ? 'Guardando…' : 'Guardar'}
-            </Button>
+            {inactivityDays !== parseInt(inactivityDraft || '0') && (
+              <p className="text-xs text-muted-foreground mt-1.5">Valor actual: {inactivityDays} días</p>
+            )}
           </div>
-        </CardContent>
-      </Card>
+          <Button size="sm" onClick={handleSaveAlert} disabled={savingAlert || inactivityDraft === String(inactivityDays)}>
+            {savingAlert ? 'Guardando…' : 'Guardar'}
+          </Button>
+        </div>
+      </Accordion>
 
-      {/* Hidden file input */}
       <input
         ref={fileInputRef}
         type="file"
