@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { ImagePlus, Trash2, Upload } from 'lucide-react';
+import { ImagePlus, Trash2, Upload, Bell } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 interface ReferencePhoto {
@@ -29,13 +29,47 @@ export default function ConfiguracionPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pendingGenderRef = useRef<Gender | null>(null);
 
+  const [inactivityDays, setInactivityDays] = useState(30);
+  const [inactivityDraft, setInactivityDraft] = useState('30');
+  const [savingAlert, setSavingAlert] = useState(false);
+
   useEffect(() => {
-    fetch('/api/gym/reference-photos')
-      .then(r => r.json())
-      .then(d => setPhotos(d.photos ?? []))
-      .catch(() => toast.error('Error al cargar fotos'))
+    Promise.all([
+      fetch('/api/gym/reference-photos').then(r => r.json()),
+      fetch('/api/gym/settings').then(r => r.json()),
+    ])
+      .then(([photosData, settingsData]) => {
+        setPhotos(photosData.photos ?? []);
+        const days = settingsData.gym_inactivity_alert_days ?? 30;
+        setInactivityDays(days);
+        setInactivityDraft(String(days));
+      })
+      .catch(() => toast.error('Error al cargar configuración'))
       .finally(() => setLoading(false));
   }, []);
+
+  async function handleSaveAlert() {
+    const days = parseInt(inactivityDraft);
+    if (isNaN(days) || days < 1 || days > 365) {
+      toast.error('Ingresa un valor entre 1 y 365 días');
+      return;
+    }
+    setSavingAlert(true);
+    try {
+      const res = await fetch('/api/gym/settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ gym_inactivity_alert_days: days }),
+      });
+      if (!res.ok) { const { error } = await res.json(); throw new Error(error); }
+      setInactivityDays(days);
+      toast.success('Configuración guardada');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Error');
+    } finally {
+      setSavingAlert(false);
+    }
+  }
 
   function triggerUpload(gender: Gender) {
     pendingGenderRef.current = gender;
@@ -196,6 +230,67 @@ export default function ConfiguracionPage() {
               );
             })
           )}
+        </CardContent>
+      </Card>
+
+      {/* Alertas */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Bell className="h-5 w-5" />
+            Alertas de inactividad
+          </CardTitle>
+          <CardDescription>
+            Recibirás un email cuando un cliente lleve más de los días configurados sin enviar medidas.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="flex items-end gap-3">
+            <div className="flex-1">
+              <label className="block text-sm font-medium mb-1.5">
+                Días sin medidas para alertar
+              </label>
+              <div className="flex items-center gap-3">
+                <input
+                  type="number"
+                  min={1}
+                  max={365}
+                  value={inactivityDraft}
+                  onChange={e => setInactivityDraft(e.target.value)}
+                  className="w-24 rounded-md border px-3 py-2 text-sm bg-background focus:outline-none focus:ring-1 focus:ring-primary"
+                />
+                <span className="text-sm text-muted-foreground">días</span>
+                <div className="flex gap-2 ml-1">
+                  {[7, 14, 30].map(d => (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => setInactivityDraft(String(d))}
+                      className={`text-xs px-2.5 py-1 rounded-full border transition-colors ${
+                        inactivityDraft === String(d)
+                          ? 'border-primary bg-primary/10 text-primary font-medium'
+                          : 'border-muted text-muted-foreground hover:border-primary/50'
+                      }`}
+                    >
+                      {d === 7 ? '1 sem' : d === 14 ? '2 sem' : '1 mes'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {inactivityDays !== parseInt(inactivityDraft || '0') && (
+                <p className="text-xs text-muted-foreground mt-1.5">
+                  Valor actual: {inactivityDays} días
+                </p>
+              )}
+            </div>
+            <Button
+              size="sm"
+              onClick={handleSaveAlert}
+              disabled={savingAlert || inactivityDraft === String(inactivityDays)}
+            >
+              {savingAlert ? 'Guardando…' : 'Guardar'}
+            </Button>
+          </div>
         </CardContent>
       </Card>
 
