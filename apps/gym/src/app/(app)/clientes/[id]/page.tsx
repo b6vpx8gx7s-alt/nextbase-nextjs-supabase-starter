@@ -12,6 +12,7 @@ import { ClinicalHistory } from '@/components/fisio/ClinicalHistory';
 import { PatientGoals } from '@/components/fisio/PatientGoals';
 import { ClientTrainingHistory } from '@/components/gym/ClientTrainingHistory';
 import { ClientProgressPhotos } from '@/components/gym/ClientProgressPhotos';
+import { BodyGoals } from '@/components/gym/BodyGoals';
 import { LimitationSuggestions } from '@/components/LimitationSuggestions';
 import type { GymClient, PhysioRoutine } from '@/lib/fisio-types';
 import { ChevronLeft, Activity } from 'lucide-react';
@@ -150,6 +151,9 @@ export default function ClientDetailPage() {
 
       {/* Mediciones */}
       <ClinicalHistory clientId={id} />
+
+      {/* Metas corporales */}
+      <BodyGoals clientId={id} />
 
       {/* Objetivos */}
       <PatientGoals clientId={id} />
