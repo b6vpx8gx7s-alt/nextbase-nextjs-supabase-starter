@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Target, Plus, X, Trash2 } from 'lucide-react';
+import { Target, Plus, X, Trash2, Pencil } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 interface BodyGoal {
@@ -66,6 +66,7 @@ export function BodyGoals({ clientId }: { clientId: string }) {
   const [open, setOpen] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
 
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [measureType, setMeasureType] = useState(MEASUREMENT_OPTIONS[0].value);
   const [targetValue, setTargetValue] = useState('');
   const [targetDate, setTargetDate] = useState('');
@@ -83,9 +84,18 @@ export function BodyGoals({ clientId }: { clientId: string }) {
   const availableOptions = MEASUREMENT_OPTIONS.filter(o => !usedTypes.has(o.value));
 
   function openModal() {
+    setEditingId(null);
     setMeasureType(availableOptions[0]?.value ?? MEASUREMENT_OPTIONS[0].value);
     setTargetValue('');
     setTargetDate('');
+    setOpen(true);
+  }
+
+  function openEdit(goal: BodyGoal) {
+    setEditingId(goal.id);
+    setMeasureType(goal.measurement_type);
+    setTargetValue(String(Number(goal.target_value)));
+    setTargetDate(goal.target_date ?? '');
     setOpen(true);
   }
 
@@ -112,8 +122,9 @@ export function BodyGoals({ clientId }: { clientId: string }) {
         const without = prev.filter(g => g.measurement_type !== goal.measurement_type);
         return [...without, goal].sort((a, b) => a.created_at.localeCompare(b.created_at));
       });
-      toast.success('Meta guardada');
+      toast.success(editingId ? 'Meta actualizada' : 'Meta guardada');
       setOpen(false);
+      setEditingId(null);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Error');
     } finally {
@@ -193,9 +204,17 @@ export function BodyGoals({ clientId }: { clientId: string }) {
                           <span className="text-xs font-semibold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">¡Meta alcanzada!</span>
                         )}
                         <button
+                          onClick={() => openEdit(goal)}
+                          className="text-muted-foreground hover:text-primary transition-colors"
+                          title="Editar meta"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
                           onClick={() => handleDelete(goal.id)}
                           disabled={deleting === goal.id}
                           className="text-muted-foreground hover:text-destructive transition-colors"
+                          title="Eliminar meta"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -229,8 +248,8 @@ export function BodyGoals({ clientId }: { clientId: string }) {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="w-full max-w-sm rounded-lg border bg-background shadow-xl">
             <div className="flex items-center justify-between border-b px-5 py-4">
-              <h2 className="text-base font-semibold">Nueva meta corporal</h2>
-              <button onClick={() => setOpen(false)} className="rounded p-1 hover:bg-muted">
+              <h2 className="text-base font-semibold">{editingId ? 'Editar meta corporal' : 'Nueva meta corporal'}</h2>
+              <button onClick={() => { setOpen(false); setEditingId(null); }} className="rounded p-1 hover:bg-muted">
                 <X className="h-4 w-4" />
               </button>
             </div>
@@ -242,9 +261,13 @@ export function BodyGoals({ clientId }: { clientId: string }) {
                 <select
                   value={measureType}
                   onChange={e => setMeasureType(e.target.value)}
-                  className="w-full rounded border px-3 py-2 text-sm bg-background focus:outline-none focus:ring-1 focus:ring-primary"
+                  disabled={!!editingId}
+                  className="w-full rounded border px-3 py-2 text-sm bg-background focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-60"
                 >
-                  {availableOptions.map(o => (
+                  {(editingId
+                    ? MEASUREMENT_OPTIONS.filter(o => o.value === measureType)
+                    : availableOptions
+                  ).map(o => (
                     <option key={o.value} value={o.value}>{o.label} ({o.unit})</option>
                   ))}
                 </select>
@@ -276,7 +299,7 @@ export function BodyGoals({ clientId }: { clientId: string }) {
               </div>
             </div>
             <div className="flex justify-end gap-2 border-t px-5 py-4">
-              <Button variant="outline" size="sm" onClick={() => setOpen(false)} disabled={saving}>
+              <Button variant="outline" size="sm" onClick={() => { setOpen(false); setEditingId(null); }} disabled={saving}>
                 Cancelar
               </Button>
               <Button size="sm" onClick={handleSave} disabled={saving || !targetValue}>
