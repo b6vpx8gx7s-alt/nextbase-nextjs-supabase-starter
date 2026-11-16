@@ -23,7 +23,6 @@ export async function GET(request: Request) {
         .from('gym_measurements')
         .select('measurement_type, value, measured_at')
         .eq('client_id', clientId)
-        .eq('business_id', ctx.businessId)
         .order('measured_at', { ascending: false })
         .limit(100),
     ]);
