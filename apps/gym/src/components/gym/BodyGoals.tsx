@@ -37,17 +37,11 @@ function ProgressBar({ current, target }: { current: number; target: number }) {
   const goingDown = target < current;
   let pct: number;
   if (goingDown) {
-    // 0% = at start (current), 100% = reached target
-    // We need a "baseline" — use current as start. Progress = how much we've reduced / total to reduce.
-    // But we only have current and target, no original. Use target as 0%, current as where we are.
-    // Actually: progress = 0% always at first measurement. We just show how close current is to target.
-    pct = Math.min(100, Math.max(0, ((current - target) / current) * 100));
-    // pct represents "reduction achieved relative to current" — not ideal but works as indicator
-    // Better: show progress toward target. Since we don't have start, show current vs target ratio.
-    pct = target > 0 ? Math.min(100, (target / current) * 100) : 0;
+    pct = target > 0 && current > 0 ? Math.min(100, Math.max(0, (target / current) * 100)) : 0;
   } else {
-    pct = target > 0 ? Math.min(100, (current / target) * 100) : 0;
+    pct = target > 0 ? Math.min(100, Math.max(0, (current / target) * 100)) : 0;
   }
+  if (isNaN(pct)) pct = 0;
   const color = pct >= 100 ? '#10B981' : pct >= 60 ? '#3B82F6' : '#F59E0B';
   return (
     <div className="mt-2">
@@ -173,13 +167,15 @@ export function BodyGoals({ clientId }: { clientId: string }) {
             <div className="space-y-4">
               {goals.map(goal => {
                 const opt = getOption(goal.measurement_type);
-                const reached = goal.current_value !== null && (
-                  goal.target_value <= goal.current_value
-                    ? goal.current_value <= goal.target_value
-                    : goal.current_value >= goal.target_value
+                const currentNum = goal.current_value !== null ? Number(goal.current_value) : null;
+                const targetNum = Number(goal.target_value);
+                const reached = currentNum !== null && !isNaN(currentNum) && !isNaN(targetNum) && (
+                  targetNum <= currentNum
+                    ? currentNum <= targetNum
+                    : currentNum >= targetNum
                 );
-                const delta = goal.current_value !== null
-                  ? parseFloat((goal.current_value - goal.target_value).toFixed(1))
+                const delta = currentNum !== null && !isNaN(currentNum) && !isNaN(targetNum)
+                  ? parseFloat((currentNum - targetNum).toFixed(1))
                   : null;
                 return (
                   <div key={goal.id} className="rounded-lg border p-3">
@@ -206,9 +202,9 @@ export function BodyGoals({ clientId }: { clientId: string }) {
                       </div>
                     </div>
 
-                    {goal.current_value !== null ? (
+                    {currentNum !== null && !isNaN(currentNum) ? (
                       <>
-                        <ProgressBar current={goal.current_value} target={goal.target_value} />
+                        <ProgressBar current={currentNum} target={targetNum} />
                         {delta !== null && (
                           <p className="text-xs text-muted-foreground mt-1">
                             {Math.abs(delta)} {opt.unit} {delta > 0 ? 'por encima' : delta < 0 ? 'por debajo' : 'en la meta'} de la meta
@@ -217,7 +213,7 @@ export function BodyGoals({ clientId }: { clientId: string }) {
                       </>
                     ) : (
                       <p className="text-xs text-muted-foreground mt-2">
-                        Meta: <strong>{goal.target_value} {opt.unit}</strong> · Sin medición registrada aún
+                        Meta: <strong>{targetNum} {opt.unit}</strong> · Sin medición registrada aún
                       </p>
                     )}
                   </div>
