@@ -14,6 +14,8 @@ import { ClientTrainingHistory } from '@/components/gym/ClientTrainingHistory';
 import { ClientProgressPhotos } from '@/components/gym/ClientProgressPhotos';
 import { BodyGoals } from '@/components/gym/BodyGoals';
 import { LimitationSuggestions } from '@/components/LimitationSuggestions';
+import { MotionLimits } from '@/components/technique/MotionLimits';
+import { TechniqueHistory } from '@/components/technique/TechniqueHistory';
 import type { GymClient, PhysioRoutine } from '@/lib/fisio-types';
 import { ChevronLeft, Activity } from 'lucide-react';
 import Link from 'next/link';
@@ -149,6 +151,9 @@ export default function ClientDetailPage() {
       {/* Sugerencias de limitaciones detectadas por IA */}
       <LimitationSuggestions clientId={id} userRole="trainer" />
 
+      {/* Límites de movimiento para el análisis de técnica por video */}
+      <MotionLimits clientId={id} />
+
       {/* Mediciones */}
       <ClinicalHistory clientId={id} />
 
@@ -254,6 +259,17 @@ export default function ClientDetailPage() {
 
       {/* Historial de entrenamiento registrado por el cliente */}
       <ClientTrainingHistory clientId={id} />
+
+      {/* Análisis de técnica por video */}
+      <TechniqueHistory
+        role="trainer"
+        clientId={id}
+        routineExercises={
+          activeRoutine
+            ? [...new Map(activeRoutine.routine_data.dias.flatMap((d) => d.ejercicios).map((e) => [e.exercise_id, { id: e.exercise_id, nombre: e.nombre }])).values()]
+            : []
+        }
+      />
     </div>
   );
 }

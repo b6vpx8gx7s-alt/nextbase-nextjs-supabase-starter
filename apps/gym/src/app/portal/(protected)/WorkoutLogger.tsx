@@ -2,7 +2,8 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { Badge } from '@/components/ui/badge';
-import { AlertCircle, CheckCircle2, Loader2, ChevronLeft, ChevronRight } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Loader2, ChevronLeft, ChevronRight, Video } from 'lucide-react';
+import { TechniqueAnalyzer } from '@/components/technique/TechniqueAnalyzer';
 import { ExerciseLightbox } from '@/components/fisio/ExerciseLightbox';
 import type { PhysioRoutine, DraftEjercicio, DraftDia } from '@/lib/fisio-types';
 
@@ -89,6 +90,17 @@ export function WorkoutLogger({ routine }: { routine: PhysioRoutine }) {
   const [sessionIds, setSessionIds] = useState<Record<number, string>>({});
   const [sets, setSets] = useState<Record<SetKey, SetState>>({});
   const [loadingSession, setLoadingSession] = useState(true);
+  const [analyzable, setAnalyzable] = useState<Record<string, { analyzable: boolean }>>({});
+  const [analyzeEx, setAnalyzeEx] = useState<{ id: string; nombre: string } | null>(null);
+
+  useEffect(() => {
+    const ids = [...new Set(dias.flatMap((d) => d.ejercicios.map((e) => e.exercise_id)))];
+    if (!ids.length) return;
+    fetch(`/api/gym/technique/analyzable?ids=${ids.join(',')}`)
+      .then((r) => (r.ok ? r.json() : { exercises: {} }))
+      .then((d: { exercises: Record<string, { analyzable: boolean }> }) => setAnalyzable(d.exercises ?? {}))
+      .catch(() => {});
+  }, [dias]);
 
   const isToday = selectedDate === today;
 
@@ -274,9 +286,21 @@ export function WorkoutLogger({ routine }: { routine: PhysioRoutine }) {
                       )}
                     </div>
                   </div>
-                  <Badge variant="secondary" className="shrink-0 text-xs">
-                    {ej.series}×{ej.repeticiones}
-                  </Badge>
+                  <div className="flex shrink-0 flex-col items-end gap-1.5">
+                    <Badge variant="secondary" className="text-xs">
+                      {ej.series}×{ej.repeticiones}
+                    </Badge>
+                    {isToday && analyzable[ej.exercise_id]?.analyzable && (
+                      <button
+                        type="button"
+                        onClick={() => setAnalyzeEx({ id: ej.exercise_id, nombre: ej.nombre })}
+                        className="inline-flex items-center gap-1 rounded-md border border-primary/40 px-2 py-1 text-[11px] font-medium text-primary hover:bg-primary/10"
+                      >
+                        <Video className="h-3.5 w-3.5" />
+                        Analizar técnica
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {ej.nota && (
@@ -373,6 +397,14 @@ export function WorkoutLogger({ routine }: { routine: PhysioRoutine }) {
             );
           })}
         </div>
+      )}
+
+      {analyzeEx && (
+        <TechniqueAnalyzer
+          exerciseId={analyzeEx.id}
+          exerciseName={analyzeEx.nombre}
+          onClose={() => setAnalyzeEx(null)}
+        />
       )}
     </div>
   );

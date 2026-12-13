@@ -1,5 +1,6 @@
 import { ClientList } from '@/components/fisio/ClientList';
 import { TrainerInbox } from '@/components/TrainerInbox';
+import { TechniqueAlerts } from '@/components/technique/TechniqueAlerts';
 import { createSupabaseClient } from '@/supabase-clients/server';
 import { getRodaAIBusinessContext } from '@/lib/rodaai-business';
 
@@ -27,6 +28,7 @@ export default async function DashboardPage() {
           Gestiona los planes de entrenamiento de tus clientes.
         </p>
       </div>
+      <TechniqueAlerts userRole={userRole} />
       <TrainerInbox userRole={userRole} />
       <ClientList />
     </div>

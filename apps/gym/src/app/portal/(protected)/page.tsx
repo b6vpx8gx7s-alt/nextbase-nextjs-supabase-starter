@@ -1,6 +1,7 @@
 import { createSupabaseClient } from '@/supabase-clients/server';
 import { createGymAdminClient } from '@/app/api/gym/_helpers';
 import { WorkoutLogger } from './WorkoutLogger';
+import { TechniqueHistory } from '@/components/technique/TechniqueHistory';
 import type { PhysioRoutine } from '@/lib/fisio-types';
 
 export default async function PortalPage() {
@@ -42,6 +43,8 @@ export default async function PortalPage() {
           Tu plan de entrenamiento personalizado
         </p>
       </div>
+
+      <TechniqueHistory role="client" />
 
       {routine ? (
         <WorkoutLogger routine={routine} />
