@@ -12,12 +12,13 @@ export async function GET(request: Request) {
 
     const actor = await getActor(searchParams.get('client_id'));
     if (!actor) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
-    if (!actor.clientId) return NextResponse.json({ error: 'client_id requerido' }, { status: 400 });
+    // Sin client_id solo puede entrar el entrenador, en modo prueba (no se guarda nada ni aplica límites).
+    if (!actor.clientId && actor.type !== 'trainer') return NextResponse.json({ error: 'client_id requerido' }, { status: 400 });
 
     const admin = createGymAdminClient();
     const specs = await loadEffectiveSpecs(admin, [exerciseId], actor.businessId);
     const spec = specs[exerciseId];
-    const limits = spec?.analyzable
+    const limits = spec?.analyzable && actor.clientId
       ? await loadLimitsFor(admin, actor.clientId, actor.businessId, exerciseId, spec.template)
       : [];
 

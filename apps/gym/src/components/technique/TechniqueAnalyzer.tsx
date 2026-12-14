@@ -56,11 +56,13 @@ interface Props {
   exerciseName: string;
   /** Solo cuando graba el entrenador */
   clientId?: string;
+  /** Entrenador probando la ficha: no guarda nada ni aplica límites de clientes. */
+  testMode?: boolean;
   onClose: () => void;
   onSaved?: () => void;
 }
 
-export function TechniqueAnalyzer({ exerciseId, exerciseName, clientId, onClose, onSaved }: Props) {
+export function TechniqueAnalyzer({ exerciseId, exerciseName, clientId, testMode = false, onClose, onSaved }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sampleRef = useRef<HTMLCanvasElement | null>(null);
@@ -321,7 +323,7 @@ export function TechniqueAnalyzer({ exerciseId, exerciseName, clientId, onClose,
     <div className="fixed inset-0 z-50 flex flex-col bg-background">
       <header className="flex items-center justify-between gap-3 border-b px-4 py-3">
         <div className="min-w-0">
-          <p className="text-xs text-muted-foreground">Análisis de técnica</p>
+          <p className="text-xs text-muted-foreground">{testMode ? 'Prueba de la ficha (no se guarda)' : 'Análisis de técnica'}</p>
           <h2 className="truncate text-base font-semibold">{exerciseName}</h2>
         </div>
         <button type="button" onClick={() => { stopSource(); onClose(); }} className="rounded-md p-2 hover:bg-muted" aria-label="Cerrar">
@@ -398,7 +400,12 @@ export function TechniqueAnalyzer({ exerciseId, exerciseName, clientId, onClose,
                     <Loader2 className="h-3.5 w-3.5 animate-spin" /> Cargando modelo de postura (la primera vez tarda un poco)…
                   </p>
                 )}
-                {spec?.status === 'borrador' && (
+                {testMode && (
+                  <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
+                    Modo prueba: haz unas repeticiones y compara los valores medidos con los rangos de la ficha para ajustarlos.
+                  </p>
+                )}
+                {!testMode && spec?.status === 'borrador' && (
                   <p className="text-xs text-muted-foreground">Ficha en versión beta: los rangos se están afinando.</p>
                 )}
               </>
@@ -545,7 +552,7 @@ export function TechniqueAnalyzer({ exerciseId, exerciseName, clientId, onClose,
                     <p className="text-sm text-muted-foreground">No se detectaron repeticiones completas. Revisa el ángulo de la cámara.</p>
                   )}
                 </div>
-                {!!summary?.reps_count && (
+                {!!summary?.reps_count && !testMode && (
                   <button
                     type="button"
                     onClick={save}

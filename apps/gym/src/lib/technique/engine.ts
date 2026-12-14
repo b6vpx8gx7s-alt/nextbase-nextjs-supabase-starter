@@ -240,9 +240,11 @@ export class TechniqueEngine {
     const L = frame.landmarks, WL = frame.worldLandmarks ?? [];
     const cands = L.map((lm, i) => ({ lm, s: this.sig(lm, WL[i]), full: TechniqueEngine.fullBody(lm) }));
     if (!this.target) {
-      const full = cands.filter((x) => x.full && x.s.h > 0.35);
+      // Tamaño = dimensión mayor del cuerpo: así también se fija a alguien acostado (plancha, banca, abdominales).
+      const size = (x: typeof cands[number]) => Math.max(x.s.h, x.s.box[2] - x.s.box[0]);
+      const full = cands.filter((x) => x.full && size(x) > 0.35);
       if (!full.length) { this.lockBuf = []; return { lm: null, others: cands.map((x) => x.lm), locking: true }; }
-      let pick = full.reduce((p, q) => (q.s.h > p.s.h ? q : p));
+      let pick = full.reduce((p, q) => (size(q) > size(p) ? q : p));
       if (this.lockBuf.length) {
         const pv = this.lockBuf[this.lockBuf.length - 1].hc;
         const dd = (x: typeof pick) => Math.hypot(x.s.hc.x - pv.x, x.s.hc.y - pv.y);

@@ -88,6 +88,7 @@ export async function updateSession(request: NextRequest) {
   const isProtected =
     pathname.startsWith('/dashboard') ||
     pathname.startsWith('/clientes') ||
+    pathname.startsWith('/tecnica') ||
     (pathname.startsWith('/portal') && pathname !== '/portal/complete-invite');
 
   const loginRedirect = () => {
