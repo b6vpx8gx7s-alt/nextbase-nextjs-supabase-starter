@@ -5,7 +5,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { ShieldAlert, Plus, Trash2, X, Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import type { ClientLimit, Joint } from '@/lib/technique/types';
-import { JOINT_LABEL, limitHuman } from '@/lib/technique/types';
+import { JOINT_LABEL, LIMIT_DEFAULTS, LIMIT_KIND_LABEL, limitHuman } from '@/lib/technique/types';
+import { AngleDiagram } from './AngleDiagram';
 
 interface Template { key: string; name: string }
 
@@ -15,7 +16,7 @@ const EMPTY = {
   joint: 'knee' as Joint,
   limit_kind: 'min_angle' as ClientLimit['limit_kind'],
   angle: '90',
-  warn_angle: '',
+  warn_angle: '95',
   severity: 'alto' as ClientLimit['severity'],
   applies_to: 'todos' as ClientLimit['applies_to'],
   templates: [] as string[],
@@ -158,15 +159,21 @@ export function MotionLimits({ clientId }: { clientId: string }) {
             <div className="grid gap-2 sm:grid-cols-2">
               <label className="text-xs text-muted-foreground">
                 Articulación
-                <select value={form.joint} onChange={(e) => setForm({ ...form, joint: e.target.value as Joint })} className="mt-1 block min-h-10 w-full rounded-md border bg-background px-2 text-sm text-foreground">
+                <select
+                  value={form.joint}
+                  onChange={(e) => {
+                    const joint = e.target.value as Joint;
+                    const d = LIMIT_DEFAULTS[joint];
+                    setForm({ ...form, joint, limit_kind: d.limit_kind, angle: String(d.angle), warn_angle: String(d.warn) });
+                  }} className="mt-1 block min-h-10 w-full rounded-md border bg-background px-2 text-sm text-foreground">
                   {JOINTS.map((j) => <option key={j} value={j}>{JOINT_LABEL[j]}</option>)}
                 </select>
               </label>
               <label className="text-xs text-muted-foreground">
                 Tipo de límite
                 <select value={form.limit_kind} onChange={(e) => setForm({ ...form, limit_kind: e.target.value as ClientLimit['limit_kind'] })} className="mt-1 block min-h-10 w-full rounded-md border bg-background px-2 text-sm text-foreground">
-                  <option value="min_angle">No cerrar por debajo de…</option>
-                  <option value="max_angle">No abrir por encima de…</option>
+                  <option value="min_angle">{LIMIT_KIND_LABEL[form.joint].min_angle}</option>
+                  <option value="max_angle">{LIMIT_KIND_LABEL[form.joint].max_angle}</option>
                 </select>
               </label>
               <label className="text-xs text-muted-foreground">
@@ -180,7 +187,7 @@ export function MotionLimits({ clientId }: { clientId: string }) {
                   inputMode="numeric"
                   min={1}
                   max={200}
-                  placeholder={form.angle ? String(Number(form.angle) + (isMin ? 5 : -5)) : ''}
+                  placeholder={form.angle ? `Ej. ${Number(form.angle) + (isMin ? 5 : -5)}` : ''}
                   value={form.warn_angle}
                   onChange={(e) => setForm({ ...form, warn_angle: e.target.value })}
                   className="mt-1 block min-h-10 w-full rounded-md border bg-background px-2 text-sm text-foreground"
@@ -222,6 +229,14 @@ export function MotionLimits({ clientId }: { clientId: string }) {
               Motivo <span className="font-normal">— solo lo ven tú y el cliente</span>
               <input value={form.motivo} onChange={(e) => setForm({ ...form, motivo: e.target.value })} placeholder="Ej. lesión de rodilla" maxLength={300} className="mt-1 block min-h-10 w-full rounded-md border bg-background px-2 text-sm text-foreground" />
             </label>
+            {form.angle && (
+              <AngleDiagram
+                joint={form.joint}
+                limitKind={form.limit_kind}
+                angle={Number(form.angle)}
+                warnAngle={form.warn_angle === '' ? null : Number(form.warn_angle)}
+              />
+            )}
             {form.angle && (
               <p className="text-xs text-muted-foreground">
                 El cliente verá: <b>{limitHuman({ joint: form.joint, limit_kind: form.limit_kind, angle: Number(form.angle) })}</b>

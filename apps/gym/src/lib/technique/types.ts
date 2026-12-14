@@ -137,15 +137,45 @@ export function limitText(l: Pick<ClientLimit, 'joint' | 'limit_kind' | 'angle'>
   return `${JOINT_LABEL[l.joint]} ${l.limit_kind === 'min_angle' ? '≥' : '≤'} ${l.angle}°`;
 }
 
+/** Cómo se lee cada tipo de límite según la articulación (para entrenador y cliente). */
+export const LIMIT_KIND_LABEL: Record<Joint, Record<'min_angle' | 'max_angle', string>> = {
+  knee: { min_angle: 'No doblar más allá de…', max_angle: 'No estirar más de…' },
+  hip: { min_angle: 'No doblar más allá de…', max_angle: 'No estirar más de…' },
+  elbow: { min_angle: 'No doblar más allá de…', max_angle: 'No estirar más de…' },
+  shoulder: { min_angle: 'No bajar el brazo de…', max_angle: 'No subir el brazo más de…' },
+  torso: { min_angle: 'Mantener inclinado al menos…', max_angle: 'No inclinarse más de…' },
+};
+
+/** Tipo de límite y ángulo sugeridos al elegir la articulación. */
+export const LIMIT_DEFAULTS: Record<Joint, { limit_kind: 'min_angle' | 'max_angle'; angle: number; warn: number }> = {
+  knee: { limit_kind: 'min_angle', angle: 90, warn: 95 },
+  hip: { limit_kind: 'min_angle', angle: 90, warn: 95 },
+  elbow: { limit_kind: 'min_angle', angle: 90, warn: 95 },
+  shoulder: { limit_kind: 'max_angle', angle: 150, warn: 140 },
+  torso: { limit_kind: 'max_angle', angle: 45, warn: 40 },
+};
+
+/** Qué significan los grados en cada articulación. */
+export const ANGLE_REFERENCE: Record<Joint, string> = {
+  knee: '180° = pierna estirada · 90° = muslo paralelo al piso · 60° = sentadilla profunda',
+  hip: '180° = de pie · 90° = torso y muslo en "L" · menos de 90° = cadera muy cerrada',
+  elbow: '180° = brazo estirado · 90° = codo en "L" · 40° = codo muy doblado',
+  shoulder: '0° = brazo pegado al cuerpo · 90° = brazo a la altura del hombro · 180° = brazo arriba',
+  torso: '0° = espalda vertical · 45° = inclinado a medias · 90° = espalda horizontal',
+};
+
 export function limitHuman(l: Pick<ClientLimit, 'joint' | 'limit_kind' | 'angle'>): string {
-  const art: Record<Joint, string> = { knee: 'la rodilla', hip: 'la cadera', elbow: 'el codo', shoulder: 'el hombro', torso: 'el torso' };
-  const j = art[l.joint];
-  if (l.joint === 'torso') {
-    return l.limit_kind === 'max_angle'
-      ? `no inclinar el torso más de ${l.angle}°`
-      : `mantener el torso inclinado al menos ${l.angle}°`;
+  const a = l.angle;
+  switch (l.joint) {
+    case 'knee':
+      return l.limit_kind === 'min_angle' ? `no doblar la rodilla más allá de ${a}°` : `no estirar la rodilla más de ${a}°`;
+    case 'hip':
+      return l.limit_kind === 'min_angle' ? `no doblar la cadera más allá de ${a}°` : `no estirar la cadera más de ${a}°`;
+    case 'elbow':
+      return l.limit_kind === 'min_angle' ? `no doblar el codo más allá de ${a}°` : `no estirar el codo más de ${a}°`;
+    case 'shoulder':
+      return l.limit_kind === 'max_angle' ? `no subir el brazo más de ${a}°` : `no bajar el brazo de ${a}°`;
+    case 'torso':
+      return l.limit_kind === 'max_angle' ? `no inclinar el torso más de ${a}°` : `mantener el torso inclinado al menos ${a}°`;
   }
-  return l.limit_kind === 'min_angle'
-    ? `no cerrar ${j} por debajo de ${l.angle}°`
-    : `no abrir ${j} por encima de ${l.angle}°`;
 }
