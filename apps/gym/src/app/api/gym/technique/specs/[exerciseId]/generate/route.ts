@@ -138,11 +138,8 @@ export async function POST(_req: Request, { params }: { params: Promise<{ exerci
       });
       result = { decision: 'custom', motivo };
     } else {
-      await writeOwnRow(admin, exerciseId, ctx.businessId, {
-        template: null, spec: {}, kind: 'reps', camera_view: 'lateral',
-        analyzable: false, not_analyzable_reason: motivo ?? 'La IA considera que el video no puede medirlo con fiabilidad.',
-        source: 'ia', status: 'borrador', approved_by: null, approved_at: null,
-      });
+      // "No" no se guarda como ajuste del negocio: así, si más adelante aparece una
+      // plantilla que sirva, el ejercicio la toma solo. Solo se informa el motivo.
       result = { decision: 'no', motivo };
     }
     return NextResponse.json(result);

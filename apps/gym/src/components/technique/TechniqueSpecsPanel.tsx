@@ -316,7 +316,8 @@ function SpecEditor({ exerciseId, onClose, onChanged }: { exerciseId: string; on
     setBusy('ia');
     try {
       const r = await api<{ decision: 'template' | 'custom' | 'no'; motivo: string | null }>(`/api/gym/technique/specs/${exerciseId}/generate`, { method: 'POST' });
-      toast.success(r.decision === 'no' ? `La IA no lo recomienda: ${r.motivo ?? ''}` : 'Ficha propuesta por la IA: revísala, pruébala y apruébala.', { duration: 6000 });
+      if (r.decision === 'no') toast(`La IA no lo recomienda: ${r.motivo ?? ''}`, { duration: 8000 });
+      else toast.success('Ficha propuesta por la IA: revísala, pruébala y apruébala.', { duration: 6000 });
       apply(await api<Detail>(`/api/gym/technique/specs/${exerciseId}`));
       onChanged();
     } catch (e) {
