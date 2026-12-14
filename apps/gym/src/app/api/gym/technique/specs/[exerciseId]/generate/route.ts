@@ -48,7 +48,11 @@ Responde SOLO con JSON válido, sin texto adicional, con una de estas formas:
 {"decision":"template","template":"<key>","motivo":"<una frase>"}
 {"decision":"custom","motivo":"<una frase>","spec":{"kind":"reps","camera_view":"lateral|frontal","joint":"knee|hip|elbow|shoulder|torso","mode":"down|up","rest":<n>,"peak":<n>,"ph1":"<fase 1>","ph2":"<fase 2>","rules":[{"id":"<id>","label":"<nombre corto>","metric":"<métrica>","ok":[<n|null>,<n|null>],"warn":[<n|null>,<n|null>],"fix":"<corrección en una frase, tuteando>"}]}}
 {"decision":"no","motivo":"<una frase para el entrenador>"}
-La ficha "custom" debe incluir una regla con metric "ext" y entre 2 y 4 reglas en total, en español.`;
+Reglas obligatorias para "custom":
+- Incluye una regla con metric "ext" y entre 2 y 4 reglas en total, en español.
+- "rest" y "peak" deben separarse al menos 20°. En modo "down": rest > peak (el ángulo de partida es mayor que rest y baja de peak). En modo "up": peak > rest.
+- Elige como articulación principal la que más ángulo recorre en el ejercicio (mínimo unos 40° de recorrido). Si ninguna recorre tanto, responde "no".
+- En cada regla, warn contiene a ok: si ok es [null, 90], warn es [null, ≥90]; si ok es [160, null], warn es [≤160, null].`;
 }
 
 function extractJSON(text: string): Record<string, unknown> {
@@ -81,50 +85,64 @@ export async function POST(_req: Request, { params }: { params: Promise<{ exerci
       return NextResponse.json({ error: 'Esta ficha ya está aprobada. Restáurala si quieres generarla de nuevo.' }, { status: 409 });
 
     const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-    const msg = await anthropic.messages.create({
-      model: 'claude-sonnet-4-6',
-      max_tokens: 1500,
-      messages: [{ role: 'user', content: buildPrompt(ex, templates) }],
-    });
-    const raw = msg.content.map((c) => (c.type === 'text' ? c.text : '')).join('');
-    let out: Record<string, unknown>;
-    try {
-      out = extractJSON(raw);
-    } catch {
-      throw new SpecError('La IA no devolvió una ficha válida. Intenta de nuevo.');
-    }
-    const motivo = typeof out.motivo === 'string' ? out.motivo.slice(0, 200) : null;
     const tpl = Object.fromEntries(templates.map((t) => [t.key, t]));
+    type Proposal =
+      | { decision: 'template'; template: string; motivo: string | null }
+      | { decision: 'custom'; spec: ReturnType<typeof parseSpec>; motivo: string | null }
+      | { decision: 'no'; motivo: string | null };
+
+    // La IA tiene hasta 3 intentos: si su propuesta no pasa el validador, se le
+    // devuelve el motivo exacto para que la corrija. Nunca se guarda algo inválido.
+    const messages: Anthropic.MessageParam[] = [{ role: 'user', content: buildPrompt(ex, templates) }];
+    let proposal: Proposal | null = null;
+    let lastError = 'respuesta vacía';
+    for (let attempt = 0; attempt < 3 && !proposal; attempt++) {
+      const msg = await anthropic.messages.create({ model: 'claude-sonnet-4-6', max_tokens: 1500, messages });
+      const raw = msg.content.map((c) => (c.type === 'text' ? c.text : '')).join('');
+      try {
+        const out = extractJSON(raw);
+        const motivo = typeof out.motivo === 'string' ? out.motivo.slice(0, 200) : null;
+        if (out.decision === 'template') {
+          if (typeof out.template !== 'string' || !tpl[out.template]) throw new SpecError(`La plantilla "${String(out.template)}" no existe. Usa una de la lista.`);
+          proposal = { decision: 'template', template: out.template, motivo };
+        } else if (out.decision === 'custom') {
+          proposal = { decision: 'custom', spec: parseSpec(out.spec), motivo };
+        } else if (out.decision === 'no') {
+          proposal = { decision: 'no', motivo };
+        } else {
+          throw new SpecError('El campo "decision" debe ser "template", "custom" o "no".');
+        }
+      } catch (e) {
+        lastError = e instanceof SpecError ? e.message : 'El JSON no es válido.';
+        messages.push({ role: 'assistant', content: raw || '{}' });
+        messages.push({ role: 'user', content: `Tu propuesta fue rechazada por el validador: ${lastError}\nCorrígela (o elige una plantilla, o responde "no" si no es medible) y responde SOLO con el JSON.` });
+      }
+    }
+    if (!proposal) throw new SpecError(`La IA no logró una ficha coherente (${lastError}). Asígnale una plantilla manualmente.`);
+    const motivo = proposal.motivo;
 
     let result: { decision: 'template' | 'custom' | 'no'; template?: string; motivo: string | null };
-    if (out.decision === 'template' && typeof out.template === 'string' && tpl[out.template]) {
-      const t = tpl[out.template];
+    if (proposal.decision === 'template') {
+      const t = tpl[proposal.template];
       await writeOwnRow(admin, exerciseId, ctx.businessId, {
         template: t.key, spec: {}, kind: t.kind, camera_view: t.camera_view,
         analyzable: true, not_analyzable_reason: null, source: 'ia', status: 'borrador', approved_by: null, approved_at: null,
       });
       result = { decision: 'template', template: t.key, motivo };
-    } else if (out.decision === 'custom') {
-      let spec;
-      try {
-        spec = parseSpec(out.spec);
-      } catch (e) {
-        throw new SpecError(`La IA propuso una ficha incoherente (${e instanceof Error ? e.message : 'error'}). Intenta de nuevo o asigna una plantilla.`);
-      }
+    } else if (proposal.decision === 'custom') {
+      const spec = proposal.spec;
       await writeOwnRow(admin, exerciseId, ctx.businessId, {
         template: null, spec: { ...spec }, kind: spec.kind, camera_view: spec.camera_view,
         analyzable: true, not_analyzable_reason: null, source: 'ia', status: 'borrador', approved_by: null, approved_at: null,
       });
       result = { decision: 'custom', motivo };
-    } else if (out.decision === 'no') {
+    } else {
       await writeOwnRow(admin, exerciseId, ctx.businessId, {
         template: null, spec: {}, kind: 'reps', camera_view: 'lateral',
         analyzable: false, not_analyzable_reason: motivo ?? 'La IA considera que el video no puede medirlo con fiabilidad.',
         source: 'ia', status: 'borrador', approved_by: null, approved_at: null,
       });
       result = { decision: 'no', motivo };
-    } else {
-      throw new SpecError('La IA no devolvió una ficha válida. Intenta de nuevo.');
     }
     return NextResponse.json(result);
   } catch (err) {
