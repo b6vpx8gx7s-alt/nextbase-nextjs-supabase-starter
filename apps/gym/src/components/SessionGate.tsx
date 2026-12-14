@@ -19,11 +19,14 @@ export function SessionGate({ children }: { children: ReactNode }) {
   useEffect(() => {
     let alive = true;
     const supabase = createClient();
+    // Nunca dejar la página bloqueada: si la renovación tarda, seguimos igual.
+    const timer = setTimeout(() => alive && setReady(true), 4000);
     supabase.auth
       .getSession()
-      .then(({ data: { session } }) => {
+      .then(({ data: { session }, error }) => {
         if (!alive) return;
-        if (!session) {
+        clearTimeout(timer);
+        if (!session || error) {
           const next = encodeURIComponent(window.location.href);
           window.location.href =
             process.env.NODE_ENV === 'production' ? `https://www.roda.ink/login?next=${next}` : '/login';
@@ -34,6 +37,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
       .catch(() => alive && setReady(true));
     return () => {
       alive = false;
+      clearTimeout(timer);
     };
   }, []);
 

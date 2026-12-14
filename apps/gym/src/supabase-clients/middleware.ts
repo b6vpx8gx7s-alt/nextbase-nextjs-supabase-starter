@@ -112,8 +112,11 @@ export async function updateSession(request: NextRequest) {
 
     // Otra petición ya renovó este token: no tocar cookies (las nuevas vienen
     // en la respuesta de esa otra petición).
+    // Si es una página protegida, esta sesión ya no se puede renovar desde
+    // aquí: mandamos a www.roda.ink/login?next=…, que si allí sigue habiendo
+    // sesión hace el traspaso automático (/auth/sso) con tokens frescos.
     if (authError?.code === 'refresh_token_already_used') {
-      return NextResponse.next({ request });
+      return isProtected ? loginRedirect() : NextResponse.next({ request });
     }
 
     // Refresh token inexistente/revocado: limpiar cookies y pedir login.
