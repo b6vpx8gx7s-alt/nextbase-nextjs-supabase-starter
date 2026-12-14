@@ -24,6 +24,7 @@ El análisis usa MediaPipe Pose en un video 2D grabado con el celular y mide án
 - shoulder: cadera–hombro–codo (0° = brazo pegado al cuerpo, 90° = al frente u horizontal, 180° = sobre la cabeza)
 - torso: inclinación del tronco respecto a la vertical (0° = erguido, 90° = horizontal o acostado)
 - body: línea hombro–cadera–tobillo (180° = recto)
+- ankle: rodilla–tobillo–punta del pie (90–100° = pie plano, 130–150° = en puntas de pie; el pie se detecta peor, úsalo solo si el movimiento es del tobillo)
 Una repetición se cuenta con la articulación principal: en modo "down" el ángulo parte por encima de "rest" y debe bajar de "peak"; en modo "up" parte por debajo de "rest" y debe subir de "peak".
 Métricas de las reglas: ext (el valor extremo de la repetición en la articulación principal), t1 (segundos hasta el extremo), t2 (segundos de regreso), atExt.X (ángulo X en el momento extremo), max.X / min.X / range.X (máximo, mínimo o recorrido de X durante la repetición), lineDev (desviación de la línea del cuerpo).
 Cada regla tiene ok [mín, máx] (zona verde) y warn [mín, máx] (zona amarilla, debe contener a la verde); usa null para un extremo abierto.
@@ -46,7 +47,7 @@ Sé conservador: es mejor "no" que una ficha que cuente mal.
 
 Responde SOLO con JSON válido, sin texto adicional, con una de estas formas:
 {"decision":"template","template":"<key>","motivo":"<una frase>"}
-{"decision":"custom","motivo":"<una frase>","spec":{"kind":"reps","camera_view":"lateral|frontal","joint":"knee|hip|elbow|shoulder|torso","mode":"down|up","rest":<n>,"peak":<n>,"ph1":"<fase 1>","ph2":"<fase 2>","rules":[{"id":"<id>","label":"<nombre corto>","metric":"<métrica>","ok":[<n|null>,<n|null>],"warn":[<n|null>,<n|null>],"fix":"<corrección en una frase, tuteando>"}]}}
+{"decision":"custom","motivo":"<una frase>","spec":{"kind":"reps","camera_view":"lateral|frontal","joint":"knee|hip|elbow|shoulder|torso|ankle","mode":"down|up","rest":<n>,"peak":<n>,"ph1":"<fase 1>","ph2":"<fase 2>","rules":[{"id":"<id>","label":"<nombre corto>","metric":"<métrica>","ok":[<n|null>,<n|null>],"warn":[<n|null>,<n|null>],"fix":"<corrección en una frase, tuteando>"}]}}
 {"decision":"no","motivo":"<una frase para el entrenador>"}
 Reglas obligatorias para "custom":
 - Incluye una regla con metric "ext" y entre 2 y 4 reglas en total, en español.

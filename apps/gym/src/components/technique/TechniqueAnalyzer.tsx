@@ -463,7 +463,7 @@ export function TechniqueAnalyzer({ exerciseId, exerciseName, clientId, testMode
 
             {live && running && (
               <div className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-lg border p-3 text-sm">
-                {(['knee', 'hip', 'elbow', 'shoulder', 'torso'] as const).map((k) => (
+                {(['knee', 'hip', 'elbow', 'shoulder', 'torso', 'ankle'] as const).map((k) => (
                   <div key={k} className="flex justify-between">
                     <span className="text-muted-foreground">{JOINT_LABEL[k]}</span>
                     <span className="tabular-nums font-medium">{Math.round(live[k])}°</span>

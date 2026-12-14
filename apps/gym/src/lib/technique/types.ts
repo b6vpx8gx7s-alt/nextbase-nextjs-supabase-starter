@@ -2,7 +2,7 @@
 // Las fichas viven en Supabase: exercise_analysis_templates (plantilla) +
 // exercise_analysis_specs (por ejercicio, con overrides opcionales).
 
-export type Joint = 'knee' | 'hip' | 'elbow' | 'shoulder' | 'torso';
+export type Joint = 'knee' | 'hip' | 'elbow' | 'shoulder' | 'torso' | 'ankle';
 export type Metric = Joint | 'body' | 'arm';
 
 export interface SpecRule {
@@ -58,6 +58,8 @@ export interface Measures {
   o: 0 | 1;
   vis: number;
   jv: number;
+  /** Visibilidad del pie (tobillo + punta): el pie es lo que peor detecta MediaPipe. */
+  fv: number;
   knee: number;
   hip: number;
   elbow: number;
@@ -65,6 +67,7 @@ export interface Measures {
   torso: number;
   body: number;
   arm: number;
+  ankle: number;
 }
 
 export interface LimitHit {
@@ -131,6 +134,7 @@ export const JOINT_LABEL: Record<Metric, string> = {
   torso: 'Torso',
   body: 'Línea del cuerpo',
   arm: 'Brazo',
+  ankle: 'Tobillo',
 };
 
 export function limitText(l: Pick<ClientLimit, 'joint' | 'limit_kind' | 'angle'>): string {
@@ -144,6 +148,7 @@ export const LIMIT_KIND_LABEL: Record<Joint, Record<'min_angle' | 'max_angle', s
   elbow: { min_angle: 'No doblar más allá de…', max_angle: 'No estirar más de…' },
   shoulder: { min_angle: 'No bajar el brazo de…', max_angle: 'No subir el brazo más de…' },
   torso: { min_angle: 'Mantener inclinado al menos…', max_angle: 'No inclinarse más de…' },
+  ankle: { min_angle: 'No bajar el talón de…', max_angle: 'No subir en puntas más de…' },
 };
 
 /** Tipo de límite y ángulo sugeridos al elegir la articulación. */
@@ -153,6 +158,7 @@ export const LIMIT_DEFAULTS: Record<Joint, { limit_kind: 'min_angle' | 'max_angl
   elbow: { limit_kind: 'min_angle', angle: 90, warn: 95 },
   shoulder: { limit_kind: 'max_angle', angle: 150, warn: 140 },
   torso: { limit_kind: 'max_angle', angle: 45, warn: 40 },
+  ankle: { limit_kind: 'max_angle', angle: 135, warn: 128 },
 };
 
 /** Qué significan los grados en cada articulación. */
@@ -162,6 +168,7 @@ export const ANGLE_REFERENCE: Record<Joint, string> = {
   elbow: '180° = brazo estirado · 90° = codo en "L" · 40° = codo muy doblado',
   shoulder: '0° = brazo pegado al cuerpo · 90° = brazo a la altura del hombro · 180° = brazo arriba',
   torso: '0° = espalda vertical · 45° = inclinado a medias · 90° = espalda horizontal',
+  ankle: '90–100° = pie plano en el piso · 130–150° = en puntas de pie · menos de 90° = talón por debajo del escalón',
 };
 
 export function limitHuman(l: Pick<ClientLimit, 'joint' | 'limit_kind' | 'angle'>): string {
@@ -177,5 +184,7 @@ export function limitHuman(l: Pick<ClientLimit, 'joint' | 'limit_kind' | 'angle'
       return l.limit_kind === 'max_angle' ? `no subir el brazo más de ${a}°` : `no bajar el brazo de ${a}°`;
     case 'torso':
       return l.limit_kind === 'max_angle' ? `no inclinar el torso más de ${a}°` : `mantener el torso inclinado al menos ${a}°`;
+    case 'ankle':
+      return l.limit_kind === 'max_angle' ? `no subir en puntas de pie más de ${a}°` : `no bajar el talón de ${a}°`;
   }
 }

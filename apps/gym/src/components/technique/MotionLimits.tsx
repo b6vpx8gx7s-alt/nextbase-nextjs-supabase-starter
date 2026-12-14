@@ -10,7 +10,7 @@ import { AngleDiagram } from './AngleDiagram';
 
 interface Template { key: string; name: string }
 
-const JOINTS: Joint[] = ['knee', 'hip', 'elbow', 'shoulder', 'torso'];
+const JOINTS: Joint[] = ['knee', 'hip', 'elbow', 'shoulder', 'torso', 'ankle'];
 
 const EMPTY = {
   joint: 'knee' as Joint,

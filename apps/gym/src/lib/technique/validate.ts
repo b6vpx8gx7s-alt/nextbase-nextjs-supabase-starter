@@ -5,8 +5,8 @@ import type { AnalysisSpec, Metric, SpecRule } from './types';
 /** Error de validación: su mensaje es seguro para mostrar al usuario. */
 export class SpecError extends Error {}
 
-const METRICS: Metric[] = ['knee', 'hip', 'elbow', 'shoulder', 'torso', 'body', 'arm'];
-const RULE_METRIC = /^(ext|t1|t2|lineDev|pct|maxSag|maxPike|arm|(atExt|max|min|range)\.(knee|hip|elbow|shoulder|torso|body|arm))$/;
+const METRICS: Metric[] = ['knee', 'hip', 'elbow', 'shoulder', 'torso', 'body', 'arm', 'ankle'];
+const RULE_METRIC = /^(ext|t1|t2|lineDev|pct|maxSag|maxPike|arm|(atExt|max|min|range)\.(knee|hip|elbow|shoulder|torso|body|arm|ankle))$/;
 
 const num = (v: unknown, lo: number, hi: number): number | null => {
   if (v === null || v === undefined || v === '') return null;

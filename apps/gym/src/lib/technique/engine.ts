@@ -53,7 +53,7 @@ type Sig = {
   box: [number, number, number, number];
 };
 
-const KEYS: Metric[] = ['knee', 'hip', 'elbow', 'shoulder', 'torso', 'body', 'arm'];
+const KEYS: Metric[] = ['knee', 'hip', 'elbow', 'shoulder', 'torso', 'body', 'arm', 'ankle'];
 const MIN_T1 = 0.35;
 const MIN_REP = 0.8;
 const READY_MS = 700;
@@ -144,10 +144,13 @@ export class TechniqueEngine {
   private repHits: Record<string, LimitHit> = {};
   private pix: Pixels | null = null;
   lastMatch = 0;
+  private needsFoot = false;
 
   constructor(spec: AnalysisSpec, limits: ClientLimit[]) {
     this.spec = spec;
     this.limits = limits.filter((l) => l.active);
+    // Si la ficha o algún límite usa el tobillo, solo se cuentan cuadros con el pie bien visible.
+    this.needsFoot = spec.joint === 'ankle' || spec.rules.some((r) => r.metric.endsWith('.ankle')) || this.limits.some((l) => l.joint === 'ankle');
   }
 
   get locked() {
@@ -290,22 +293,25 @@ export class TechniqueEngine {
     this.sideAcc = Math.max(-40, Math.min(40, this.sideAcc + (left - right)));
     const o: 0 | 1 = this.sideAcc >= 0 ? 0 : 1;
     const g = (i: number) => P(i + o);
-    const sh = g(11), el = g(13), wr = g(15), hp = g(23), kn = g(25), an = g(27);
+    const sh = g(11), el = g(13), wr = g(15), hp = g(23), kn = g(25), an = g(27), toe = g(31);
     return {
       side: o ? 'derecho' : 'izquierdo', o,
       vis: (o ? right : left) / 6,
       jv: Math.min(...[23, 25, 27].map((i) => lm[i + o].visibility ?? 0)),
+      fv: Math.min(...[27, 31].map((i) => lm[i + o].visibility ?? 0)),
       knee: ang(hp, kn, an), hip: ang(sh, hp, kn), elbow: ang(sh, el, wr), shoulder: ang(hp, sh, el),
       torso: (Math.atan2(Math.abs(sh.x - hp.x), Math.abs(hp.y - sh.y)) * 180) / Math.PI,
       body: bodyAng(sh, hp, an),
       arm: (Math.atan2(Math.abs(sh.x - el.x), Math.abs(el.y - sh.y)) * 180) / Math.PI,
+      // Tobillo: rodilla–tobillo–punta del pie (≈90° pie plano, >130° en puntas).
+      ankle: ang(kn, an, toe),
     };
   }
 
   private smooth(m: Measures): Measures {
     if (!this.sm) { this.sm = { ...m }; return this.sm; }
     for (const k of KEYS) (this.sm as any)[k] = (this.sm as any)[k] * 0.55 + (m as any)[k] * 0.45;
-    this.sm.side = m.side; this.sm.o = m.o; this.sm.vis = m.vis; this.sm.jv = m.jv;
+    this.sm.side = m.side; this.sm.o = m.o; this.sm.vis = m.vis; this.sm.jv = m.jv; this.sm.fv = m.fv;
     return this.sm;
   }
 
@@ -464,10 +470,11 @@ export class TechniqueEngine {
     const jk = this.spec.joint;
     const jump = this.prevRaw ? Math.abs((raw as any)[jk] - (this.prevRaw as any)[jk]) : 0;
     this.prevRaw = raw;
-    const okFrame = raw.vis >= MIN_VIS && raw.jv >= 0.5 && jump <= MAX_JUMP;
+    const okFrame = raw.vis >= MIN_VIS && raw.jv >= 0.5 && jump <= MAX_JUMP && (!this.needsFoot || raw.fv >= 0.5);
     const m = okFrame ? this.smooth(raw) : this.sm ?? this.smooth(raw);
     out.measures = m;
     if (!locking && raw.vis < 0.5) out.hint = 'Se ve poco el cuerpo: graba de lado, cuerpo completo y con buena luz.';
+    else if (!locking && this.needsFoot && raw.fv < 0.5) out.hint = 'No veo bien el pie: baja la cámara a la altura de los tobillos y usa buena luz.';
 
     const before = this.reps.length;
     if (okFrame && this.target) {

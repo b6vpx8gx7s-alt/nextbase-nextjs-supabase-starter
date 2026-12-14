@@ -346,7 +346,7 @@ function SpecEditor({ exerciseId, onClose, onChanged }: { exerciseId: string; on
               <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                 <span className={`rounded-full px-2 py-0.5 font-medium ${CAT_STYLE[d.category].cls}`}>{CAT_STYLE[d.category].label}</span>
                 {d.source === 'ia' && <span>Generada por IA</span>}
-                {d.source === 'entrenador' && <span>Ajustada por ti</span>}
+                {d.source === 'manual' && <span>Ajustada por ti</span>}
                 {spec && <span>Cámara {spec.camera_view === 'frontal' ? 'de frente' : 'de lado'}</span>}
               </p>
             )}

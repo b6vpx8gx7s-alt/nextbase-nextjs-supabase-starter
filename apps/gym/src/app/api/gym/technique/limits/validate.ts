@@ -1,4 +1,4 @@
-const JOINTS = ['knee', 'hip', 'elbow', 'shoulder', 'torso'] as const;
+const JOINTS = ['knee', 'hip', 'elbow', 'shoulder', 'torso', 'ankle'] as const;
 const SIDES = ['ambos', 'izquierdo', 'derecho'] as const;
 const KINDS = ['min_angle', 'max_angle'] as const;
 const SEVERITIES = ['advertencia', 'alto'] as const;

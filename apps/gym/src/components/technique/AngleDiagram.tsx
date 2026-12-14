@@ -23,6 +23,8 @@ function geometry(joint: Joint) {
     case 'elbow': return { fixed: 90, dir: 1, fixedLabel: 'brazo', movingLabel: 'antebrazo', max: 180 };
     case 'shoulder': return { fixed: 90, dir: -1, fixedLabel: 'torso', movingLabel: 'brazo', max: 180 };
     case 'torso': return { fixed: -90, dir: 1, fixedLabel: 'vertical', movingLabel: 'torso', max: 90 };
+    // Pierna hacia arriba; a 90° el pie queda horizontal y al subir en puntas apunta hacia abajo.
+    case 'ankle': return { fixed: -90, dir: 1, fixedLabel: 'pierna', movingLabel: 'pie', max: 180 };
   }
 }
 

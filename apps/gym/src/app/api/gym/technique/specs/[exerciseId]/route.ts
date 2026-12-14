@@ -88,7 +88,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ ex
           camera_view: current?.camera_view ?? 'lateral',
           analyzable: current?.analyzable ?? false,
           not_analyzable_reason: current?.not_analyzable_reason ?? null,
-          source: current?.source ?? 'entrenador',
+          source: current?.source ?? 'manual',
           status: 'desactivado',
           approved_by: null,
           approved_at: null,
@@ -150,7 +150,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ ex
           camera_view,
           analyzable: true,
           not_analyzable_reason: null,
-          source: 'entrenador',
+          source: 'manual',
           ...approvedFields(body.approve === true),
         });
         break;
