@@ -4,25 +4,56 @@ import { NextResponse, type NextRequest } from 'next/server';
 // Parse the access token expiry from the Supabase auth cookie without a
 // network call. Returns null if the cookie is missing or unparseable.
 function getAccessTokenExp(request: NextRequest): number | null {
-  const cookie = request.cookies.getAll()
-    .find(c => /^sb-[^-]+-auth-token$/.test(c.name));
-  if (!cookie) return null;
+  // La cookie puede venir entera (sb-<ref>-auth-token) o partida en trozos
+  // (sb-<ref>-auth-token.0, .1, …) y con prefijo "base64-" (supabase-ssr ≥0.5).
+  const all = request.cookies.getAll();
+  const base = all.find((c) => /^sb-[^-]+-auth-token$/.test(c.name));
+  let raw = base?.value ?? '';
+  if (!raw) {
+    const chunks = all
+      .filter((c) => /^sb-[^-]+-auth-token\.\d+$/.test(c.name))
+      .sort((x, y) => Number(x.name.split('.').pop()) - Number(y.name.split('.').pop()));
+    raw = chunks.map((c) => c.value).join('');
+  }
+  if (!raw) return null;
   try {
-    const parsed = JSON.parse(decodeURIComponent(cookie.value));
+    let text = decodeURIComponent(raw);
+    if (text.startsWith('base64-')) {
+      const b64 = text.slice(7).replace(/-/g, '+').replace(/_/g, '/');
+      text = atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4));
+    }
+    const parsed = JSON.parse(text);
     // Cookie value is either {access_token, ...} or [[key, {access_token, ...}], ...]
     const at: string | undefined = Array.isArray(parsed)
       ? parsed?.[0]?.[1]?.access_token
       : parsed?.access_token;
     if (!at) return null;
-    const { exp } = JSON.parse(atob(at.split('.')[1]));
+    const payload = at.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const { exp } = JSON.parse(atob(payload + '='.repeat((4 - (payload.length % 4)) % 4)));
     return typeof exp === 'number' ? exp : null;
   } catch {
     return null;
   }
 }
 
+function isPrefetch(request: NextRequest) {
+  return (
+    request.headers.get('next-router-prefetch') === '1' ||
+    request.headers.get('purpose') === 'prefetch' ||
+    (request.headers.get('sec-purpose') ?? '').includes('prefetch')
+  );
+}
+
 export async function updateSession(request: NextRequest) {
-  let supabaseResponse = NextResponse.next({ request });
+  // Los prefetch de <Link> (Next los dispara en paralelo para cada tarjeta de
+  // cliente) no deben renovar el token: competían entre sí y los perdedores
+  // borraban la sesión ("refresh_token_already_used").
+  if (isPrefetch(request)) return NextResponse.next({ request });
+
+  // Las cookies que quiera escribir Supabase se guardan aquí y solo se aplican
+  // si la validación salió bien. Así un error de renovación nunca borra una
+  // sesión válida que otra petición acaba de renovar.
+  const pending: { name: string; value: string; options: Record<string, unknown> }[] = [];
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -33,16 +64,7 @@ export async function updateSession(request: NextRequest) {
           return request.cookies.getAll();
         },
         setAll(cookiesToSet) {
-          cookiesToSet.forEach(({ name, value }) =>
-            request.cookies.set(name, value)
-          );
-          supabaseResponse = NextResponse.next({ request });
-          cookiesToSet.forEach(({ name, value, options }) =>
-            supabaseResponse.cookies.set(name, value, {
-              ...options,
-              domain: '.roda.ink',
-            })
-          );
+          pending.push(...(cookiesToSet as typeof pending));
         },
       },
       cookieOptions: {
@@ -54,17 +76,31 @@ export async function updateSession(request: NextRequest) {
     }
   );
 
+  const applyPending = () => {
+    if (!pending.length) return NextResponse.next({ request });
+    pending.forEach(({ name, value }) => request.cookies.set(name, value));
+    const res = NextResponse.next({ request });
+    pending.forEach(({ name, value, options }) => res.cookies.set(name, value, { ...options, domain: '.roda.ink' }));
+    return res;
+  };
+
   const pathname = request.nextUrl.pathname;
   const isProtected =
     pathname.startsWith('/dashboard') ||
     pathname.startsWith('/clientes') ||
     (pathname.startsWith('/portal') && pathname !== '/portal/complete-invite');
 
+  const loginRedirect = () => {
+    if (process.env.NODE_ENV === 'production') {
+      const loginUrl = new URL('https://www.roda.ink/login');
+      loginUrl.searchParams.set('next', request.nextUrl.href);
+      return NextResponse.redirect(loginUrl);
+    }
+    return NextResponse.redirect(new URL('/login', request.url));
+  };
+
   // Only call getUser() (hits Supabase API + may rotate refresh token) when
-  // the access token is actually expired or within 10 s of expiry. This prevents
-  // concurrent requests — Next.js App Router can send several simultaneously —
-  // from all racing to exchange the same refresh token (refresh_token_already_used).
-  // When the token is still fresh, getSession() reads the cookie locally.
+  // the access token is actually expired or within 10 s of expiry.
   const exp = getAccessTokenExp(request);
   const tokenExpired = !exp || exp < (Date.now() / 1000) + 10;
 
@@ -74,12 +110,18 @@ export async function updateSession(request: NextRequest) {
       error: authError,
     } = await supabase.auth.getUser();
 
-    // Stale refresh token: clear all sb-* cookies (both with and without the
-    // .roda.ink domain) so the browser doesn't loop forever on a bad cookie.
+    // Otra petición ya renovó este token: no tocar cookies (las nuevas vienen
+    // en la respuesta de esa otra petición).
+    if (authError?.code === 'refresh_token_already_used') {
+      return NextResponse.next({ request });
+    }
+
+    // Refresh token inexistente/revocado: limpiar cookies y pedir login.
     if (authError?.code === 'refresh_token_not_found') {
       const loginUrl = process.env.NODE_ENV === 'production'
         ? new URL('https://www.roda.ink/login')
         : new URL('/login', request.url);
+      if (process.env.NODE_ENV === 'production' && isProtected) loginUrl.searchParams.set('next', request.nextUrl.href);
       const res = NextResponse.redirect(loginUrl);
       request.cookies.getAll()
         .filter(({ name }) => name.startsWith('sb-'))
@@ -90,32 +132,12 @@ export async function updateSession(request: NextRequest) {
       return res;
     }
 
-    // A concurrent request already exchanged this refresh token. The new tokens
-    // are being written — pass through so the browser's Supabase client syncs them.
-    if (authError?.code === 'refresh_token_already_used') {
-      return supabaseResponse;
-    }
-
-    if (!user && isProtected) {
-      if (process.env.NODE_ENV === 'production') {
-        const loginUrl = new URL('https://www.roda.ink/login');
-        loginUrl.searchParams.set('next', request.nextUrl.href);
-        return NextResponse.redirect(loginUrl);
-      }
-      return NextResponse.redirect(new URL('/login', request.url));
-    }
-  } else {
-    // Token is fresh — read session from cookie, no network call, no race risk.
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session && isProtected) {
-      if (process.env.NODE_ENV === 'production') {
-        const loginUrl = new URL('https://www.roda.ink/login');
-        loginUrl.searchParams.set('next', request.nextUrl.href);
-        return NextResponse.redirect(loginUrl);
-      }
-      return NextResponse.redirect(new URL('/login', request.url));
-    }
+    if (!user && isProtected) return loginRedirect();
+    return applyPending();
   }
 
-  return supabaseResponse;
+  // Token vigente: leer la sesión de la cookie, sin red y sin carreras.
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session && isProtected) return loginRedirect();
+  return applyPending();
 }

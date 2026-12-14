@@ -5,6 +5,7 @@ import { RodaAIPanel } from '@/components/RodaAIPanel';
 import { getRodaAIBusinessContext, type RodaAIBusinessContext } from '@/lib/rodaai-business';
 import { createSupabaseClient } from '@/supabase-clients/server';
 import { createAdminClient } from '@/supabase-clients/admin';
+import { SessionGate } from '@/components/SessionGate';
 
 async function AuthGuard({ children }: { children: ReactNode }) {
   const supabase = await createSupabaseClient();
@@ -45,7 +46,7 @@ async function AuthGuard({ children }: { children: ReactNode }) {
     if (!svc) redirect('/login');
   }
 
-  return <>{children}</>;
+  return <SessionGate>{children}</SessionGate>;
 }
 
 export default async function AppLayout({ children }: { children: ReactNode }) {

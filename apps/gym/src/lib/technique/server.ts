@@ -1,5 +1,4 @@
-import { createGymAdminClient, getClientAndContext } from '@/app/api/gym/_helpers';
-import { createSupabaseClient } from '@/supabase-clients/server';
+import { createGymAdminClient, getVerifiedUser } from '@/app/api/gym/_helpers';
 import type { AnalysisSpec, ClientLimit, EffectiveSpec, SpecRule } from './types';
 
 type Admin = ReturnType<typeof createGymAdminClient>;
@@ -14,25 +13,26 @@ export type Actor =
  * que el cliente pertenezca a su negocio.
  */
 export async function getActor(requestedClientId?: string | null): Promise<Actor | null> {
-  const { ctx } = await getClientAndContext();
+  // Una sola validación por petición (evita renovar el token dos veces).
+  const { user } = await getVerifiedUser();
+  if (!user) return null;
   const admin = createGymAdminClient();
-  if (ctx) {
+
+  const { data: profile } = await admin.from('profiles').select('business_id').eq('user_id', user.id).maybeSingle();
+  if (profile?.business_id) {
     if (requestedClientId) {
       const { data } = await admin
         .from('gym_clients')
         .select('id')
         .eq('id', requestedClientId)
-        .eq('business_id', ctx.businessId)
+        .eq('business_id', profile.business_id)
         .maybeSingle();
       if (!data) return null;
     }
-    return { type: 'trainer', userId: ctx.userId, businessId: ctx.businessId, clientId: requestedClientId ?? null };
+    return { type: 'trainer', userId: user.id, businessId: profile.business_id, clientId: requestedClientId ?? null };
   }
 
-  const supabase = await createSupabaseClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return null;
-  const { data: link } = await supabase
+  const { data: link } = await admin
     .from('gym_client_users')
     .select('gym_client_id')
     .eq('auth_user_id', user.id)

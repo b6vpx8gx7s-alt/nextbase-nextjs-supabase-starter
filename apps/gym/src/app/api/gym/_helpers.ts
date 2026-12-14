@@ -54,13 +54,50 @@ export function createGymAdminClient() {
   return createClient(url, key, { auth: { persistSession: false } });
 }
 
-export async function getClientAndContext() {
-  const supabase = await createGymClient();
+/**
+ * Valida al usuario con Supabase sin riesgo de borrar la sesión.
+ *
+ * Si el access token venció, getUser() renueva con el refresh token. Cuando
+ * varias peticiones llegan a la vez (la ficha del cliente dispara ~10 en
+ * paralelo), solo una gana la renovación; las demás reciben
+ * "refresh_token_already_used" y supabase-ssr intenta BORRAR las cookies, lo
+ * que cerraba la sesión del usuario. Aquí las cookies nuevas solo se escriben
+ * si la validación fue exitosa; si falló, no se toca nada.
+ */
+export async function getVerifiedUser() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (!url || !key) throw new Error('[gym/_helpers] Missing Supabase env vars');
 
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
+  const cookieStore = await cookies();
+  const pending: { name: string; value: string; options: Record<string, unknown> }[] = [];
+  const supabase = createServerClient(url, key, {
+    cookies: {
+      getAll() {
+        return cookieStore.getAll();
+      },
+      setAll(cookiesToSet) {
+        pending.push(...(cookiesToSet as typeof pending));
+      },
+    },
+  });
+
+  const { data, error } = await supabase.auth.getUser();
+  const user = error ? null : data.user;
+  if (user && pending.length) {
+    try {
+      for (const { name, value, options } of pending) {
+        cookieStore.set(name, value, { ...options, ...(cookieDomain ? { domain: cookieDomain } : {}) });
+      }
+    } catch {
+      // Server Component: cookies de solo lectura; el middleware se encarga.
+    }
+  }
+  return { supabase, user, error };
+}
+
+export async function getClientAndContext() {
+  const { supabase, user, error: authError } = await getVerifiedUser();
 
   if (authError) {
     console.error('[gym/_helpers] auth.getUser error:', authError.message);

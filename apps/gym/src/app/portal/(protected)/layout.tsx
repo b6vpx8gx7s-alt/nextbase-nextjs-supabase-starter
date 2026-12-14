@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { createSupabaseClient } from '@/supabase-clients/server';
 import type { ReactNode } from 'react';
+import { SessionGate } from '@/components/SessionGate';
 
 export default async function ProtectedPortalLayout({ children }: { children: ReactNode }) {
   const supabase = await createSupabaseClient();
@@ -37,7 +38,9 @@ export default async function ProtectedPortalLayout({ children }: { children: Re
           </button>
         </form>
       </header>
-      <main className="max-w-4xl mx-auto px-4 py-8">{children}</main>
+      <main className="max-w-4xl mx-auto px-4 py-8">
+        <SessionGate>{children}</SessionGate>
+      </main>
     </div>
   );
 }
