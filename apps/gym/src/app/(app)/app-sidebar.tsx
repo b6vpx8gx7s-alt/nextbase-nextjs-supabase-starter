@@ -1,6 +1,7 @@
 import { createSupabaseClient } from '@/supabase-clients/server';
 import { createAdminClient } from '@/supabase-clients/admin';
 import { AppSidebarContent } from './app-sidebar-client';
+import { MobileNav } from './mobile-nav';
 
 export async function AppSidebar() {
   const supabase = await createSupabaseClient();
@@ -28,8 +29,11 @@ export async function AppSidebar() {
   }
 
   return (
-    <aside className="hidden md:flex w-60 shrink-0 flex-col border-r bg-sidebar h-screen sticky top-0">
-      <AppSidebarContent user={user} services={services} />
-    </aside>
+    <>
+      <MobileNav user={user} services={services} />
+      <aside className="hidden md:flex w-60 shrink-0 flex-col border-r bg-sidebar h-screen sticky top-0">
+        <AppSidebarContent user={user} services={services} />
+      </aside>
+    </>
   );
 }

@@ -66,9 +66,10 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
 
   return (
     <>
-      <div className="flex h-screen">
+      {/* Celular: barra superior + contenido en columna. Escritorio: menú lateral. 100dvh evita que Safari corte la pantalla. */}
+      <div className="flex h-[100dvh] flex-col md:h-screen md:flex-row">
         <AppSidebar />
-        <main className="flex-1 overflow-auto">
+        <main className="min-h-0 min-w-0 flex-1 overflow-auto">
           <AuthGuard>{children}</AuthGuard>
         </main>
       </div>

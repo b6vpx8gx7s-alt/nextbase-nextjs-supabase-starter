@@ -22,6 +22,15 @@ const SUGGESTIONS = [
 
 export function RodaAIPanel({ context }: RodaAIPanelProps) {
   const [isOpen, setIsOpen] = useState(false)
+  // En el celular el panel ocupa toda la pantalla (una ventana de 320×480 no cabe bien).
+  const [isMobile, setIsMobile] = useState(false)
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 639px)')
+    const update = () => setIsMobile(mq.matches)
+    update()
+    mq.addEventListener('change', update)
+    return () => mq.removeEventListener('change', update)
+  }, [])
   const [hasUnread, setHasUnread] = useState(false)
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
@@ -165,8 +174,8 @@ export function RodaAIPanel({ context }: RodaAIPanelProps) {
         aria-label="Abrir RodaAI"
         style={{
           position: 'fixed',
-          bottom: 24,
-          right: 24,
+          bottom: isMobile ? 16 : 24,
+          right: isMobile ? 16 : 24,
           width: 56,
           height: 56,
           borderRadius: '50%',
@@ -203,11 +212,9 @@ export function RodaAIPanel({ context }: RodaAIPanelProps) {
     <aside
       style={{
         position: 'fixed',
-        bottom: 24,
-        right: 24,
-        width: 320,
-        height: 480,
-        borderRadius: 12,
+        ...(isMobile
+          ? { inset: 0, width: '100%', height: '100dvh', borderRadius: 0 }
+          : { bottom: 24, right: 24, width: 320, height: 480, borderRadius: 12 }),
         overflow: 'hidden',
         border: '0.5px solid #e5e5e5',
         boxShadow: '0 4px 16px rgba(15,39,48,0.16)',
