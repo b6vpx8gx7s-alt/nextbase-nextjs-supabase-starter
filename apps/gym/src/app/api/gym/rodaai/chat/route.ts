@@ -8,6 +8,10 @@ import { GYM_TOOLS } from '@/lib/rodaai-tools-gym';
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
+// Un cliente solo puede consultar SU propia información. El resto de herramientas
+// (listar clientes, alertas del negocio, cambiar rutinas…) son exclusivas del entrenador.
+const CLIENT_TOOLS = new Set(['get_client_profile', 'get_active_routines', 'get_workout_history']);
+
 /**
  * POST /api/gym/rodaai/chat
  * Endpoint con Claude API real + tool use.
@@ -22,7 +26,8 @@ export async function POST(request: NextRequest) {
     const businessContext = await getRodaAIBusinessContext(context.userId);
     const systemPrompt = buildRodaAISystemPrompt(businessContext);
 
-    const tools = GYM_TOOLS.map((tool) => ({
+    const allowedTools = GYM_TOOLS.filter((t) => businessContext.userRole === 'trainer' || CLIENT_TOOLS.has(t.name));
+    const tools = allowedTools.map((tool) => ({
       name: tool.name,
       description: tool.description,
       input_schema: tool.inputSchema,
@@ -49,11 +54,15 @@ export async function POST(request: NextRequest) {
       if (convInsertError) console.error('[RodaAI] Error creating conversation:', convInsertError.message);
       conversId = newConv?.id;
     } else {
+      // Solo el autor puede continuar su conversación.
       const { data: conv } = await supabase
         .from('rodaai_conversations')
         .select('messages')
         .eq('id', conversId)
-        .single();
+        .eq('user_id', context.userId)
+        .eq('business_id', businessContext.businessId)
+        .maybeSingle();
+      if (!conv) throw new Error('Conversación no encontrada');
       const stored = (conv?.messages as Array<{ role: string; content: string }>) ?? [];
       priorMessages = stored.map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content }));
     }
@@ -88,7 +97,7 @@ export async function POST(request: NextRequest) {
           hasToolUse = true;
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const toolParams = block.input as Record<string, any>;
-          const tool = GYM_TOOLS.find((t) => t.name === block.name);
+          const tool = allowedTools.find((t) => t.name === block.name);
           if (!tool) throw new Error(`Tool ${block.name} not found`);
 
           let toolResultContent: string;
@@ -150,7 +159,8 @@ export async function POST(request: NextRequest) {
           .from('rodaai_conversations')
           .select('messages')
           .eq('id', conversId)
-          .single();
+          .eq('user_id', context.userId)
+          .maybeSingle();
         updatedMessages = [
           ...((conv?.messages as unknown[]) ?? []),
           { role: 'assistant', content: fullResponse, timestamp: new Date().toISOString(), toolsUsed },
@@ -166,8 +176,9 @@ export async function POST(request: NextRequest) {
 
       const { error: convUpdateError } = await supabase
         .from('rodaai_conversations')
-        .update({ messages: updatedMessages })
-        .eq('id', conversId);
+        .update({ messages: updatedMessages, updated_at: new Date().toISOString() })
+        .eq('id', conversId)
+        .eq('user_id', context.userId);
       if (convUpdateError) console.error('[RodaAI] Error updating conversation:', convUpdateError.message);
     }
 
