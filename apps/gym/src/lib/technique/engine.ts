@@ -146,6 +146,7 @@ export class TechniqueEngine {
   private repHits: Record<string, LimitHit> = {};
   private pix: Pixels | null = null;
   lastMatch = 0;
+  diag: { state: string; why: string[]; fv: number; jv: number; value: number; base: number | null; joint: string } | null = null;
   private needsFoot = false;
 
   constructor(spec: AnalysisSpec, limits: ClientLimit[]) {
@@ -337,7 +338,7 @@ export class TechniqueEngine {
       w.push([t, a]);
       while (w.length && t - w[0][0] > READY_MS + 300) w.shift();
       const vals = w.map((x) => x[1]);
-      if (t - w[0][0] >= READY_MS && Math.max(...vals) - Math.min(...vals) < 6) {
+      if (t - w[0][0] >= READY_MS && Math.max(...vals) - Math.min(...vals) < 9) {
         st.base = vals.reduce((s, v) => s + v, 0) / vals.length;
         st.phase = 'rest';
       }
@@ -497,6 +498,31 @@ export class TechniqueEngine {
     if (!locking && raw.vis < 0.5) out.hint = 'Se ve poco el cuerpo: graba de lado, cuerpo completo y con buena luz.';
     else if (!locking && this.needsFoot && raw.fv < 0.35) out.hint = 'No veo bien el pie: baja la cámara a la altura de los tobillos y usa buena luz.';
     else if (!locking && this.spec.relative && this.st.base == null && this.locked) out.hint = 'Quédate quieto 1 segundo en la posición inicial para calibrar…';
+
+    // Diagnóstico para el modo prueba del entrenador: por qué cuenta o no cuenta.
+    {
+      const why: string[] = [];
+      if (raw.vis < MIN_VIS) why.push('cuerpo poco visible');
+      if (raw.jv < 0.5) why.push('cadera/rodilla/tobillo poco visibles');
+      if (jump > MAX_JUMP) why.push('salto brusco de la detección');
+      if (this.needsFoot && raw.fv < 0.35) why.push('pie poco visible');
+      const j = this.spec.joint;
+      const base = this.st.base as number | undefined;
+      const state = !this.target
+        ? 'buscando persona'
+        : why.length
+          ? 'cuadro descartado'
+          : this.spec.kind === 'hold'
+            ? this.st.phase
+            : this.spec.relative && base == null
+              ? 'calibrando (quieto)'
+              : this.st.phase === 'idle'
+                ? 'esperando posición inicial'
+                : this.st.phase === 'rest'
+                  ? 'listo: haz la repetición'
+                  : 'midiendo repetición';
+      this.diag = { state, why, fv: raw.fv, jv: raw.jv, value: (m as any)[j], base: base ?? null, joint: j };
+    }
 
     const before = this.reps.length;
     if (okFrame && this.target) {

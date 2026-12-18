@@ -82,6 +82,7 @@ export function TechniqueAnalyzer({ exerciseId, exerciseName, clientId, testMode
   const [facing, setFacing] = useState<'user' | 'environment'>('user');
   const [running, setRunning] = useState(false);
   const [hint, setHint] = useState('');
+  const [diag, setDiag] = useState<TechniqueEngine['diag']>(null);
   const [liveAlert, setLiveAlert] = useState<{ level: 'advertencia' | 'alto'; text: string } | null>(null);
   const [live, setLive] = useState<Measures | null>(null);
   const [match, setMatch] = useState<number | null>(null);
@@ -200,6 +201,7 @@ export function TechniqueAnalyzer({ exerciseId, exerciseName, clientId, testMode
     const out = eng.process(frame, cv.width, cv.height, t, now, frame.landmarks.length ? grabPixels(video) : null);
     draw(out.target, out.others, out.measures);
     setHint(out.hint);
+    if (testMode) setDiag(eng.diag ? { ...eng.diag } : null);
     setLiveAlert(out.liveAlert);
     setMatch(out.match);
     if (out.measures) setLive({ ...out.measures });
@@ -434,6 +436,19 @@ export function TechniqueAnalyzer({ exerciseId, exerciseName, clientId, testMode
                   <p>
                     Pon el teléfono fijo, de {s?.camera_view === 'frontal' ? 'frente' : 'lado'}, a 2–3 m. Que se vea tu cuerpo completo.
                   </p>
+                </div>
+              )}
+              {testMode && diag && running && (
+                <div className="absolute inset-x-3 top-3 rounded-lg bg-black/70 px-3 py-2 font-mono text-[11px] leading-relaxed text-white">
+                  <div>
+                    Estado: <b>{diag.state}</b>
+                    {diag.why.length > 0 && <span className="text-amber-300"> ({diag.why.join(', ')})</span>}
+                  </div>
+                  <div>
+                    {JOINT_LABEL[diag.joint as keyof typeof JOINT_LABEL] ?? diag.joint} {Math.round(diag.value)}°
+                    {diag.base != null && <> · base {Math.round(diag.base)}° · sube {Math.round(diag.value - diag.base)}°</>}
+                    {' '}· piernas {Math.round(diag.jv * 100)}% · pie {Math.round(diag.fv * 100)}%
+                  </div>
                 </div>
               )}
               {hint && <div className="absolute inset-x-3 bottom-3 rounded-lg bg-black/65 px-3 py-2 text-center text-xs text-white">{hint}</div>}
