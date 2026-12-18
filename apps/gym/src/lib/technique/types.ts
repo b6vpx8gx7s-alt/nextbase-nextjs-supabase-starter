@@ -23,6 +23,12 @@ export interface AnalysisSpec {
   mode?: 'down' | 'up';
   rest?: number;
   peak?: number;
+  /**
+   * Umbrales relativos: rest y peak son grados sobre la posición inicial de cada persona,
+   * medida al empezar (quieto 1 s). Para articulaciones cuyo ángulo de reposo varía mucho
+   * entre personas y calzado (tobillo).
+   */
+  relative?: boolean;
   ph1?: string;
   ph2?: string;
   rules: SpecRule[];
@@ -99,6 +105,8 @@ export interface RepRecord {
   min: Record<Metric, number>;
   t1: number;
   t2: number;
+  /** Ángulo base de la persona (solo fichas relativas). */
+  base?: number;
   hold?: HoldData;
   hits: LimitHit[];
 }
@@ -158,7 +166,7 @@ export const LIMIT_DEFAULTS: Record<Joint, { limit_kind: 'min_angle' | 'max_angl
   elbow: { limit_kind: 'min_angle', angle: 90, warn: 95 },
   shoulder: { limit_kind: 'max_angle', angle: 150, warn: 140 },
   torso: { limit_kind: 'max_angle', angle: 45, warn: 40 },
-  ankle: { limit_kind: 'max_angle', angle: 135, warn: 128 },
+  ankle: { limit_kind: 'max_angle', angle: 145, warn: 138 },
 };
 
 /** Qué significan los grados en cada articulación. */
@@ -168,7 +176,7 @@ export const ANGLE_REFERENCE: Record<Joint, string> = {
   elbow: '180° = brazo estirado · 90° = codo en "L" · 40° = codo muy doblado',
   shoulder: '0° = brazo pegado al cuerpo · 90° = brazo a la altura del hombro · 180° = brazo arriba',
   torso: '0° = espalda vertical · 45° = inclinado a medias · 90° = espalda horizontal',
-  ankle: '90–100° = pie plano en el piso · 130–150° = en puntas de pie · menos de 90° = talón por debajo del escalón',
+  ankle: '≈110–120° = pie plano en el piso · 140–155° = en puntas de pie · menos de 105° = talón por debajo del escalón',
 };
 
 export function limitHuman(l: Pick<ClientLimit, 'joint' | 'limit_kind' | 'angle'>): string {

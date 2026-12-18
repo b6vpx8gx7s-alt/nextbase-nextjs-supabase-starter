@@ -55,6 +55,7 @@ const CAT_STYLE: Record<Category, { label: string; cls: string }> = {
 function metricText(metric: string, spec: AnalysisSpec): string {
   const j = (k: string) => JOINT_LABEL[k as Metric]?.toLowerCase() ?? k;
   if (metric === 'ext') return `${JOINT_LABEL[spec.joint]} en el punto extremo`;
+  if (metric === 'rise') return `Grados que sube ${JOINT_LABEL[spec.joint].toLowerCase()} desde tu posición inicial`;
   if (metric === 't1') return `Segundos de ${spec.ph1 ?? 'ida'}`;
   if (metric === 't2') return `Segundos de ${spec.ph2 ?? 'regreso'}`;
   if (metric === 'lineDev') return 'Desviación de la línea del cuerpo';
@@ -73,6 +74,8 @@ function metricText(metric: string, spec: AnalysisSpec): string {
 function countingText(spec: AnalysisSpec): string {
   if (spec.kind === 'hold') return 'Isométrico: mide la línea del cuerpo mientras sostienes la posición.';
   const j = JOINT_LABEL[spec.joint];
+  if (spec.relative)
+    return `Al empezar mide tu posición inicial (quieto 1 s). Cuenta una repetición cuando ${j.toLowerCase()} ${spec.mode === 'up' ? 'sube' : 'baja'} más de ${spec.peak}° desde ahí y vuelve.`;
   return spec.mode === 'up'
     ? `Cuenta una repetición cuando ${j.toLowerCase()} sube de ${spec.rest}° a más de ${spec.peak}° y vuelve.`
     : `Cuenta una repetición cuando ${j.toLowerCase()} baja de ${spec.rest}° a menos de ${spec.peak}° y vuelve.`;

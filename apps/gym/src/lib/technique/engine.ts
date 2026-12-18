@@ -85,6 +85,8 @@ function inRange(v: number, r: [number | null, number | null]) {
 export function metricValue(metric: string, r: RepRecord): number {
   switch (metric) {
     case 'ext': return r.ext;
+    // Cuánto se movió la articulación desde la posición inicial de la persona.
+    case 'rise': return r.base == null ? 0 : Math.abs(r.ext - r.base);
     case 't1': return r.t1;
     case 't2': return r.t2;
     case 'lineDev': return Math.abs(180 - r.atExt.body);
@@ -107,7 +109,7 @@ export function evaluateRep(spec: AnalysisSpec, r: RepRecord): EvaluatedRep {
     let s: 0 | 1 | 2 = inRange(v, u.ok) ? 0 : inRange(v, u.warn) ? 1 : 2;
     // Un límite del entrenador sobre la misma articulación gana a la regla estándar
     // (ej. "más profundo es mejor" deja de serlo si el cliente no debe pasar de 90°).
-    if (u.metric === 'ext') {
+    if (u.metric === 'ext' || u.metric === 'rise') {
       for (const h of r.hits) if (h.joint === spec.joint) s = Math.max(s, h.level === 'alto' ? 2 : 1) as 0 | 1 | 2;
     }
     return { id: u.id, label: u.label, value: v, unit: u.unit, status: s, fix: u.fix };
@@ -328,14 +330,32 @@ export class TechniqueEngine {
   private stepReps(m: Measures, t: number) {
     const ex = this.spec, st = this.st;
     const a = (m as any)[ex.joint] as number, up = ex.mode === 'up';
-    const atRest = up ? a < (ex.rest ?? 0) : a > (ex.rest ?? 180);
-    const atPeak = up ? a > (ex.peak ?? 180) : a < (ex.peak ?? 0);
+
+    // Ficha relativa: primero se mide la posición inicial de la persona (quieta ~1 s).
+    if (ex.relative && st.base == null) {
+      const w: [number, number][] = (st.calib ??= []);
+      w.push([t, a]);
+      while (w.length && t - w[0][0] > READY_MS + 300) w.shift();
+      const vals = w.map((x) => x[1]);
+      if (t - w[0][0] >= READY_MS && Math.max(...vals) - Math.min(...vals) < 6) {
+        st.base = vals.reduce((s, v) => s + v, 0) / vals.length;
+        st.phase = 'rest';
+      }
+      return;
+    }
+    const dir = up ? 1 : -1;
+    const rest = ex.relative ? st.base + dir * (ex.rest ?? 0) : ex.rest;
+    const peak = ex.relative ? st.base + dir * (ex.peak ?? 0) : ex.peak;
+    const atRest = up ? a < (rest ?? 0) : a > (rest ?? 180);
+    const atPeak = up ? a > (peak ?? 180) : a < (peak ?? 0);
     if (st.phase === 'idle') {
       if (!atRest) { st.since = null; return; }
       if (st.since == null) st.since = t;
       if (t - st.since >= READY_MS) st.phase = 'rest';
       return;
     }
+    // En reposo, la base se reajusta despacio (la persona se acomoda o cambia de apoyo).
+    if (ex.relative && st.phase === 'rest' && atRest) st.base = st.base * 0.97 + a * 0.03;
     if (st.phase === 'rest') {
       if (st.last) for (const k of ['knee', 'hip', 'elbow', 'shoulder'] as Metric[]) st.last.max[k] = Math.max(st.last.max[k], m[k]);
       if (!atRest) {
@@ -352,6 +372,7 @@ export class TechniqueEngine {
         const r: RepRecord = {
           kind: 'reps', ext: st.ext, atExt: st.atExt, max: st.max, min: st.min,
           t1: (st.tExt - st.t0) / 1000, t2: (t - st.tExt) / 1000,
+          base: ex.relative ? st.base : undefined,
           hits: Object.values(this.repHits).filter((h) => h.frames >= 3),
         };
         this.reps.push(r);
@@ -470,11 +491,12 @@ export class TechniqueEngine {
     const jk = this.spec.joint;
     const jump = this.prevRaw ? Math.abs((raw as any)[jk] - (this.prevRaw as any)[jk]) : 0;
     this.prevRaw = raw;
-    const okFrame = raw.vis >= MIN_VIS && raw.jv >= 0.5 && jump <= MAX_JUMP && (!this.needsFoot || raw.fv >= 0.5);
+    const okFrame = raw.vis >= MIN_VIS && raw.jv >= 0.5 && jump <= MAX_JUMP && (!this.needsFoot || raw.fv >= 0.35);
     const m = okFrame ? this.smooth(raw) : this.sm ?? this.smooth(raw);
     out.measures = m;
     if (!locking && raw.vis < 0.5) out.hint = 'Se ve poco el cuerpo: graba de lado, cuerpo completo y con buena luz.';
-    else if (!locking && this.needsFoot && raw.fv < 0.5) out.hint = 'No veo bien el pie: baja la cámara a la altura de los tobillos y usa buena luz.';
+    else if (!locking && this.needsFoot && raw.fv < 0.35) out.hint = 'No veo bien el pie: baja la cámara a la altura de los tobillos y usa buena luz.';
+    else if (!locking && this.spec.relative && this.st.base == null && this.locked) out.hint = 'Quédate quieto 1 segundo en la posición inicial para calibrar…';
 
     const before = this.reps.length;
     if (okFrame && this.target) {

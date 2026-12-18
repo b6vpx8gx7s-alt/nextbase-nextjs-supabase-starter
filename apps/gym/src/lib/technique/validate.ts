@@ -6,7 +6,7 @@ import type { AnalysisSpec, Metric, SpecRule } from './types';
 export class SpecError extends Error {}
 
 const METRICS: Metric[] = ['knee', 'hip', 'elbow', 'shoulder', 'torso', 'body', 'arm', 'ankle'];
-const RULE_METRIC = /^(ext|t1|t2|lineDev|pct|maxSag|maxPike|arm|(atExt|max|min|range)\.(knee|hip|elbow|shoulder|torso|body|arm|ankle))$/;
+const RULE_METRIC = /^(ext|rise|t1|t2|lineDev|pct|maxSag|maxPike|arm|(atExt|max|min|range)\.(knee|hip|elbow|shoulder|torso|body|arm|ankle))$/;
 
 const num = (v: unknown, lo: number, hi: number): number | null => {
   if (v === null || v === undefined || v === '') return null;
@@ -63,11 +63,17 @@ export function parseSpec(raw: unknown): AnalysisSpec {
   const mode = s.mode === 'up' ? 'up' : 'down';
   const rest = num(s.rest, 0, 180), peak = num(s.peak, 0, 180);
   if (rest === null || peak === null) throw new SpecError('Faltan los umbrales de reposo y de pico');
-  if (mode === 'down' ? peak >= rest : peak <= rest) throw new SpecError(mode === 'down' ? 'En modo "baja", el pico debe ser menor que el reposo' : 'En modo "sube", el pico debe ser mayor que el reposo');
-  if (Math.abs(rest - peak) < 10) throw new SpecError('Reposo y pico deben separarse al menos 10° para contar bien');
-  if (!rules.some((r) => r.metric === 'ext')) throw new SpecError('Falta la regla principal (métrica ext)');
+  const relative = s.relative === true;
+  if (relative) {
+    // Umbrales en grados sobre la posición inicial de la persona.
+    if (rest > 30 || peak > 60 || peak - rest < 5) throw new SpecError('En una ficha relativa, el pico debe superar al reposo en al menos 5° (y ambos ser pequeños)');
+  } else {
+    if (mode === 'down' ? peak >= rest : peak <= rest) throw new SpecError(mode === 'down' ? 'En modo "baja", el pico debe ser menor que el reposo' : 'En modo "sube", el pico debe ser mayor que el reposo');
+    if (Math.abs(rest - peak) < 10) throw new SpecError('Reposo y pico deben separarse al menos 10° para contar bien');
+  }
+  if (!rules.some((r) => r.metric === 'ext' || r.metric === 'rise')) throw new SpecError('Falta la regla principal (métrica ext o rise)');
   return {
-    kind, camera_view, joint, mode, rest, peak,
+    kind, camera_view, joint, mode, rest, peak, ...(relative ? { relative } : {}),
     ph1: typeof s.ph1 === 'string' ? s.ph1.slice(0, 20) : undefined,
     ph2: typeof s.ph2 === 'string' ? s.ph2.slice(0, 20) : undefined,
     rules,
